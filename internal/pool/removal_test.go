@@ -2,6 +2,7 @@ package pool
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -96,6 +97,33 @@ func TestInspectRemovalTreeBlocksUninspectableDirectory(t *testing.T) {
 	var blocked *removalBlockedError
 	if !errors.As(err, &blocked) || blocked.Path != "closed" {
 		t.Fatalf("expected an uninspectable directory to block removal, got %v", err)
+	}
+	// The filesystem's own refusal is kept for verbose output.
+	if !errors.Is(blocked.Err, fs.ErrPermission) {
+		t.Fatalf("expected the permission error to be kept, got %v", blocked.Err)
+	}
+	if skip := removalSkipFromError("1", root, err); skip.Detail != blocked.Err.Error() {
+		t.Fatalf("skip detail = %q, want the underlying error %q", skip.Detail, blocked.Err)
+	}
+}
+
+func TestInspectRemovalTreeChecksParentOfRoot(t *testing.T) {
+	skipWithoutPOSIXPermissions(t)
+	parent := t.TempDir()
+	worktree := filepath.Join(parent, "repo")
+	if err := os.Mkdir(worktree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+
+	// An external worktree is removed itself, which unlinks it from parent.
+	_, err := inspectRemovalTree(worktree, worktree)
+	var blocked *removalBlockedError
+	if !errors.As(err, &blocked) || blocked.Path != parent || blocked.Reason != "read-only directory" {
+		t.Fatalf("expected the read-only parent to be named by absolute path, got %v", err)
 	}
 }
 

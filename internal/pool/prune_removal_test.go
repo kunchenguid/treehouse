@@ -12,6 +12,15 @@ import (
 // directory is read-only, next to a plain clean slot, as in issue #214.
 func sealedSlot(t *testing.T) (repoDir, poolDir, sealed, clean string) {
 	t.Helper()
+	repoDir, poolDir, sealed, clean = ignoredSealedSlots(t)
+	sealDir(t, filepath.Join(sealed, "sealed", "r1"))
+	return repoDir, poolDir, sealed, clean
+}
+
+// ignoredSealedSlots returns two returned (idle, clean) slots in a repository
+// that git-ignores sealed/, with nothing sealed yet.
+func ignoredSealedSlots(t *testing.T) (repoDir, poolDir, sealed, clean string) {
+	t.Helper()
 	skipWithoutPOSIXPermissions(t)
 	repoDir, poolDir = setupRepo(t)
 	if err := os.WriteFile(filepath.Join(repoDir, ".gitignore"), []byte("sealed/\n"), 0o644); err != nil {
@@ -32,8 +41,20 @@ func sealedSlot(t *testing.T) (repoDir, poolDir, sealed, clean string) {
 			t.Fatal(err)
 		}
 	}
-	sealDir(t, filepath.Join(sealed, "sealed", "r1"))
 	return repoDir, poolDir, sealed, clean
+}
+
+// sealingHook returns a pre_destroy hook that seals dir/f the way sealDir does,
+// so the directory becomes blocked after planning and before final removal.
+// It is idempotent because prune runs it once per reserved slot.
+func sealingHook(t *testing.T, dir string) []string {
+	t.Helper()
+	q := quoteForShell(dir)
+	t.Cleanup(func() {
+		_ = os.Chmod(dir, 0o700)
+		_ = os.Chmod(filepath.Join(dir, "f"), 0o600)
+	})
+	return []string{"[ -d " + q + " ] || { mkdir -p " + q + " && printf 'sealed\\n' > " + q + "/f && chmod 0400 " + q + "/f && chmod 0500 " + q + "; }"}
 }
 
 func slotEntry(t *testing.T, poolDir, path string) WorktreeEntry {
@@ -140,7 +161,66 @@ func TestPruneDoesNotFollowSymlinkToReadOnlyDirectory(t *testing.T) {
 	}
 }
 
-func TestPruneSkipsOrphanWithReadOnlyDirectory(t *testing.T) {
+func TestPruneSkipsSlotSealedByPreDestroyHook(t *testing.T) {
+	repoDir, poolDir, sealed, clean := ignoredSealedSlots(t)
+	admin := strings.TrimSpace(gitOut(t, sealed, "rev-parse", "--absolute-git-dir"))
+	dir := filepath.Join(sealed, "sealed", "r1")
+	hook := sealingHook(t, dir)
+	before := slotEntry(t, poolDir, sealed)
+
+	result, err := Prune(repoDir, poolDir, false, hook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Skipped) != 1 || result.Skipped[0].Path != sealed ||
+		result.Skipped[0].Category != pruneSkipRemovalBlocked ||
+		result.Skipped[0].Reason != "read-only directory: "+filepath.Join("sealed", "r1") {
+		t.Fatalf("expected the final check to skip the sealed slot, got %#v", result.Skipped)
+	}
+	if len(result.Pruned) != 1 || result.Pruned[0].Path != clean {
+		t.Fatalf("expected only the clean sibling pruned, got %#v", result.Pruned)
+	}
+	if _, err := os.Stat(admin); err != nil {
+		t.Fatalf("git registration lost: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "f")); err != nil || string(data) != "sealed\n" {
+		t.Fatalf("sealed file changed: %q, %v", data, err)
+	}
+	// The reservation is cleared: the entry is back to its pre-prune shape.
+	if after := slotEntry(t, poolDir, sealed); !reflect.DeepEqual(after, before) {
+		t.Fatalf("state entry changed: before %#v, after %#v", before, after)
+	}
+}
+
+func TestPruneSkipsOrphanSealedByPreDestroyHook(t *testing.T) {
+	poolDir, wtPath := orphanSlot(t)
+	dir := filepath.Join(wtPath, "sealed", "r1")
+	hook := sealingHook(t, dir)
+	before := slotEntry(t, poolDir, wtPath)
+
+	result, err := PrunePoolWithOptions(poolDir, PruneOptions{PruneOrphans: true, PreDestroy: hook})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Pruned) != 0 || len(result.Skipped) != 1 ||
+		result.Skipped[0].Category != pruneSkipRemovalBlocked ||
+		result.Skipped[0].Reason != "read-only directory: "+filepath.Join("sealed", "r1") {
+		t.Fatalf("expected the final orphan check to skip the sealed slot, got %#v", result)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, ".git")); err != nil {
+		t.Fatalf("orphan marker was deleted: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "f")); err != nil || string(data) != "sealed\n" {
+		t.Fatalf("orphan content changed: %q, %v", data, err)
+	}
+	if after := slotEntry(t, poolDir, wtPath); !reflect.DeepEqual(after, before) {
+		t.Fatalf("state entry changed: before %#v, after %#v", before, after)
+	}
+}
+
+// orphanSlot returns an idle slot whose backing repository has been deleted.
+func orphanSlot(t *testing.T) (poolDir, wtPath string) {
+	t.Helper()
 	skipWithoutPOSIXPermissions(t)
 	repoDir, poolDir := setupRepo(t)
 	wtPath, err := Acquire(repoDir, poolDir, 4, nil)
@@ -150,7 +230,6 @@ func TestPruneSkipsOrphanWithReadOnlyDirectory(t *testing.T) {
 	if err := Release(poolDir, wtPath); err != nil {
 		t.Fatal(err)
 	}
-	sealDir(t, filepath.Join(wtPath, "sealed", "r1"))
 	marker := filepath.Join(wtPath, ".git")
 	data, err := os.ReadFile(marker)
 	if err != nil {
@@ -167,6 +246,12 @@ func TestPruneSkipsOrphanWithReadOnlyDirectory(t *testing.T) {
 	if err := os.RemoveAll(repoDir); err != nil {
 		t.Fatal(err)
 	}
+	return poolDir, wtPath
+}
+
+func TestPruneSkipsOrphanWithReadOnlyDirectory(t *testing.T) {
+	poolDir, wtPath := orphanSlot(t)
+	sealDir(t, filepath.Join(wtPath, "sealed", "r1"))
 	file := filepath.Join(wtPath, "sealed", "r1", "f")
 	before := slotEntry(t, poolDir, wtPath)
 
