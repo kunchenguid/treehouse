@@ -10,3 +10,9 @@ import "os"
 func removalDirectoryBlocked(os.FileInfo) string {
 	return ""
 }
+
+// removalParentAccess reports nothing on Windows, for the same reason as
+// removalDirectoryBlocked.
+func removalParentAccess(string) error {
+	return nil
+}

@@ -122,8 +122,11 @@ func TestInspectRemovalTreeChecksParentOfRoot(t *testing.T) {
 	// An external worktree is removed itself, which unlinks it from parent.
 	_, err := inspectRemovalTree(worktree, worktree)
 	var blocked *removalBlockedError
-	if !errors.As(err, &blocked) || blocked.Path != parent || blocked.Reason != "read-only directory" {
+	if !errors.As(err, &blocked) || blocked.Path != parent || blocked.Reason != "directory without write or search access" {
 		t.Fatalf("expected the read-only parent to be named by absolute path, got %v", err)
+	}
+	if !errors.Is(blocked.Err, fs.ErrPermission) {
+		t.Fatalf("expected the access refusal to be kept, got %v", blocked.Err)
 	}
 }
 

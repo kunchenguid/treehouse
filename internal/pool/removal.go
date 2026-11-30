@@ -36,9 +36,11 @@ func (e *removalBlockedError) Error() string {
 // link pointing outside the slot is neither measured nor judged. It fails
 // closed: a directory that cannot be inspected, lacks owner write or search
 // permission, or belongs to another user returns *removalBlockedError. Any other
-// failure is returned as an ordinary error. The parent of root is held to the
-// same rule, without walking its other contents, because deleting root unlinks
-// it from that parent. It is a preflight, not a lock: it cannot see permission changes made after it ran, which is why execution
+// failure is returned as an ordinary error. Deleting root unlinks it from its
+// parent, so the parent, without walking its other contents, must grant the
+// current user effective write and search access; owning it is not required
+// (a shared sticky directory such as /tmp qualifies, because the walk already
+// proved the user owns root). It is a preflight, not a lock: it cannot see permission changes made after it ran, which is why execution
 // repeats the planning check before it deletes.
 //
 // root is the directory that will be deleted; display is the directory paths in
@@ -74,12 +76,11 @@ func inspectRemovalTree(root, display string) (int64, error) {
 		return total, err
 	}
 	parent := filepath.Dir(root)
-	info, err := os.Stat(parent)
-	if err != nil {
+	if _, err := os.Stat(parent); err != nil {
 		return total, &removalBlockedError{Path: parent, Reason: "cannot inspect directory", Err: err}
 	}
-	if reason := removalDirectoryBlocked(info); reason != "" {
-		return total, &removalBlockedError{Path: parent, Reason: reason}
+	if err := removalParentAccess(parent); err != nil {
+		return total, &removalBlockedError{Path: parent, Reason: "directory without write or search access", Err: err}
 	}
 	return total, nil
 }

@@ -5,6 +5,8 @@ package pool
 import (
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // removalDirectoryBlocked reports why the current user could not empty dir, or
@@ -31,4 +33,11 @@ func removalDirectoryBlocked(info os.FileInfo) string {
 		return "directory without search permission"
 	}
 	return ""
+}
+
+// removalParentAccess reports whether the current user may unlink entries from
+// dir, judged by effective access (owner, group, other bits and ACLs alike)
+// rather than ownership. The superuser is granted it by the kernel.
+func removalParentAccess(dir string) error {
+	return unix.Faccessat(unix.AT_FDCWD, dir, unix.W_OK|unix.X_OK, unix.AT_EACCESS)
 }
