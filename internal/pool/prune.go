@@ -650,9 +650,9 @@ func finalOrphanPruneSafetyCheck(poolDir string, wt WorktreeEntry) (PruneWorktre
 	if err != nil {
 		return worktree, newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "refusing unsafe cleanup path", err.Error())
 	}
-	bytes, err := dirSize(container)
+	bytes, err := inspectRemovalTree(container, worktree.Path)
 	if err != nil {
-		return worktree, newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "cannot measure size", err.Error())
+		return worktree, removalSkipFromError(wt.Name, wt.Path, err)
 	}
 	worktree.Bytes = bytes
 	return worktree, skipped
@@ -670,9 +670,9 @@ func analyzeIdleWorktree(poolDir string, resolveContext pruneContextResolver, wt
 			skipped = newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "refusing unsafe cleanup path", err.Error())
 			return worktree, skipped, true, pruneContext{}, nil
 		}
-		bytes, err := dirSize(container)
+		bytes, err := inspectRemovalTree(container, worktree.Path)
 		if err != nil {
-			skipped = newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "cannot measure size", err.Error())
+			skipped = removalSkipFromError(wt.Name, wt.Path, err)
 			return worktree, skipped, true, pruneContext{}, nil
 		}
 		worktree.Bytes = bytes
@@ -730,9 +730,9 @@ func analyzeIdleWorktree(poolDir string, resolveContext pruneContextResolver, wt
 		skipped = newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "refusing unsafe cleanup path", err.Error())
 		return worktree, skipped, true, context, nil
 	}
-	bytes, err := dirSize(container)
+	bytes, err := inspectRemovalTree(container, worktree.Path)
 	if err != nil {
-		skipped = newPruneSkipped(wt.Name, wt.Path, pruneSkipCannotMeasureSize, "cannot measure size", err.Error())
+		skipped = removalSkipFromError(wt.Name, wt.Path, err)
 		return worktree, skipped, true, context, nil
 	}
 	worktree.Bytes = bytes

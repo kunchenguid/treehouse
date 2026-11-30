@@ -460,6 +460,7 @@ Without `--prune-orphans`, pass `treehouse prune --all --yes` to delete only the
 Prune ignores worktrees that are currently in use, leased, or reserved by another lifecycle operation.
 It skips idle worktrees that are unsafe to remove and prints the skip reason, such as uncommitted tracked or untracked changes, or an unlanded HEAD commit (see [Base branch](#base-branch) for the merge rule).
 Skip output is grouped by reason so large global sweeps stay scannable.
+Before it deregisters or deletes anything, prune also walks each candidate without following symlinks and skips the slot as `removal blocked` when a directory in it lacks owner write or search permission, belongs to another user, or cannot be inspected (a build tool's read-only output directory, say), naming the path relative to the worktree. The dry run reports the same skip, and the slot, its registration and its contents stay untouched. The ownership and permission checks do not apply on Windows or to the superuser.
 When `origin` exists, prune fetches it and checks the current remote default branch tracking ref first.
 Without `origin`, prune checks the local default branch ref first.
 If `origin` cannot be reached, prune reports `origin unreachable (cannot verify)` and leaves the worktree untouched, even when `--prune-orphans` is set.
