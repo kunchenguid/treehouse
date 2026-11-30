@@ -40,8 +40,9 @@ func (e *removalBlockedError) Error() string {
 // parent, so the parent, without walking its other contents, must grant the
 // current user effective write and search access; owning it is not required
 // (a shared sticky directory such as /tmp qualifies, because the walk already
-// proved the user owns root). It is a preflight, not a lock: it cannot see permission changes made after it ran, which is why execution
-// repeats the planning check before it deletes.
+// proved the user owns root). It is a preflight, not a lock: it cannot see
+// permission changes made after it ran, which is why execution repeats the
+// planning check before it deletes.
 //
 // root is the directory that will be deleted; display is the directory paths in
 // the error are made relative to (the worktree). Entries outside it, including
