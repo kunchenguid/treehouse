@@ -38,8 +38,8 @@ func (e *removalBlockedError) Error() string {
 // repeats the planning check before it deletes.
 //
 // root is the directory that will be deleted; display is the directory paths in
-// the error are made relative to (the worktree), falling back to root for
-// entries outside it.
+// the error are made relative to (the worktree). Entries outside it, including
+// root itself when it is the worktree's parent, are named by absolute path.
 func inspectRemovalTree(root, display string) (int64, error) {
 	var total int64
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -47,36 +47,34 @@ func inspectRemovalTree(root, display string) (int64, error) {
 			if errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			return &removalBlockedError{Path: removalDisplayPath(root, display, path), Reason: "cannot inspect directory"}
+			return &removalBlockedError{Path: removalDisplayPath(display, path), Reason: "cannot inspect directory"}
 		}
 		info, err := entry.Info()
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				return nil
+				return err
 			}
-			return &removalBlockedError{Path: removalDisplayPath(root, display, path), Reason: "cannot inspect"}
+			return &removalBlockedError{Path: removalDisplayPath(display, path), Reason: "cannot inspect"}
 		}
 		total += info.Size()
 		if !entry.IsDir() {
 			return nil
 		}
 		if reason := removalDirectoryBlocked(info); reason != "" {
-			return &removalBlockedError{Path: removalDisplayPath(root, display, path), Reason: reason}
+			return &removalBlockedError{Path: removalDisplayPath(display, path), Reason: reason}
 		}
 		return nil
 	})
 	return total, err
 }
 
-// removalDisplayPath names path relative to the worktree, or to the deleted
-// root for the rare entry outside it, so the output stays short and never
-// reveals a spelling the user did not create.
-func removalDisplayPath(root, display, path string) string {
-	for _, base := range []string{display, root} {
-		rel, err := filepath.Rel(base, path)
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return rel
-		}
+// removalDisplayPath names path relative to the worktree, or by absolute path
+// for the rare entry outside it, so a short relative spelling always means a
+// directory inside the worktree.
+func removalDisplayPath(display, path string) string {
+	rel, err := filepath.Rel(display, path)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return rel
 	}
 	return path
 }

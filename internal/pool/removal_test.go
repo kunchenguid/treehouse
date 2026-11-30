@@ -70,7 +70,9 @@ func TestInspectRemovalTreeBlocksDirectoryWithoutSearchPermission(t *testing.T) 
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-	if _, err := inspectRemovalTree(root, root); err == nil || !strings.Contains(err.Error(), "noexec") {
+	_, err := inspectRemovalTree(root, root)
+	var blocked *removalBlockedError
+	if !errors.As(err, &blocked) || blocked.Path != "noexec" || blocked.Reason != "directory without search permission" {
 		t.Fatalf("expected the unsearchable directory to block removal, got %v", err)
 	}
 }
@@ -130,6 +132,25 @@ func TestInspectRemovalTreeChecksRootDirectory(t *testing.T) {
 
 	if _, err := inspectRemovalTree(root, root); err == nil || !strings.Contains(err.Error(), "read-only directory: .") {
 		t.Fatalf("expected the root directory to block removal, got %v", err)
+	}
+}
+
+func TestInspectRemovalTreeNamesContainerByAbsolutePath(t *testing.T) {
+	skipWithoutPOSIXPermissions(t)
+	container := t.TempDir()
+	worktree := filepath.Join(container, "repo")
+	if err := os.Mkdir(worktree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(container, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(container, 0o700) })
+
+	_, err := inspectRemovalTree(container, worktree)
+	var blocked *removalBlockedError
+	if !errors.As(err, &blocked) || blocked.Path != container || blocked.Reason != "read-only directory" {
+		t.Fatalf("expected the container to be named by absolute path, got %v", err)
 	}
 }
 

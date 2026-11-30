@@ -24,8 +24,11 @@ func removalDirectoryBlocked(info os.FileInfo) string {
 	if int(stat.Uid) != euid {
 		return "directory owned by another user"
 	}
-	if info.Mode().Perm()&0o300 != 0o300 {
+	if info.Mode().Perm()&0o200 == 0 {
 		return "read-only directory"
+	}
+	if info.Mode().Perm()&0o100 == 0 {
+		return "directory without search permission"
 	}
 	return ""
 }
