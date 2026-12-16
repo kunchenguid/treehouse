@@ -62,7 +62,7 @@ max_trees = 16
 # worktree_path = "{repo_parent}/{repo}-{slot}"
 
 # Optional tracked-file sharing: "off" (default) or "fresh".
-# See README: APFS copy-on-write sharing for safety requirements and precedence.
+# See docs/reference.md#apfs-copy-on-write-sharing for safety requirements and precedence.
 # apfs_sharing = "fresh"
 
 # Version-control backend selection. Git is the default everywhere. Set
@@ -75,4 +75,4 @@ max_trees = 16
 # ignored for safety, so that running treehouse in an untrusted clone cannot
 # execute checked-in shell. Treehouse warns on stderr when it ignores hook keys.
 # Put post_create and pre_destroy in ~/.config/treehouse/config.toml instead;
-# see the Hooks section of the README for the syntax.
+# see docs/reference.md#hooks for the syntax.
