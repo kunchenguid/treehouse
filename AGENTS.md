@@ -1,7 +1,7 @@
 # Treehouse - Agent Guide
 
 Treehouse is a Go CLI that manages a pool of reusable git worktrees (or, opt-in, Jujutsu workspaces) so parallel AI coding agents get isolated environments instantly.
-User-facing behavior: [README.md](README.md). Settings and precedence: [treehouse.toml.example](treehouse.toml.example). Invariants and their rationale: [docs/design.md](docs/design.md) - read the entry for an area before changing it.
+User-facing behavior: [docs/reference.md](docs/reference.md). Settings and precedence: [treehouse.toml.example](treehouse.toml.example). Invariants and their rationale: [docs/design.md](docs/design.md) - read the entry for an area before changing it.
 
 ## Layout
 
