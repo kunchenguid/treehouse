@@ -71,6 +71,8 @@ treehouse return "$path"
 ## Documentação
 
 - [Referência](docs/reference.md): todos os comandos, opções e configurações
+- [Recuperar o estado ausente do conjunto de worktrees](docs/reference.md#recovering-missing-pool-state)
+- [Compartilhamento com cópia na escrita no APFS](docs/reference.md#apfs-copy-on-write-sharing)
 - [Arquivo de configuração](treehouse.toml.example)
 - [Como funciona e por quê](docs/design.md)
 

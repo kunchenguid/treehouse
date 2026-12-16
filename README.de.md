@@ -71,6 +71,8 @@ treehouse return "$path"
 ## Dokumentation
 
 - [Referenz](docs/reference.md) – alle Befehle, Optionen und Einstellungen
+- [Fehlenden Poolzustand wiederherstellen](docs/reference.md#recovering-missing-pool-state)
+- [Copy-on-Write-Freigabe unter APFS](docs/reference.md#apfs-copy-on-write-sharing)
 - [Konfigurationsdatei](treehouse.toml.example)
 - [Wie und warum es so funktioniert](docs/design.md)
 

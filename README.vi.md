@@ -71,6 +71,8 @@ treehouse return "$path"
 ## Tài liệu
 
 - [Tham chiếu](docs/reference.md): mọi lệnh, cờ và tùy chọn cấu hình
+- [Khôi phục trạng thái nhóm worktree bị mất](docs/reference.md#recovering-missing-pool-state)
+- [Chia sẻ theo cơ chế sao chép khi ghi trên APFS](docs/reference.md#apfs-copy-on-write-sharing)
 - [Tệp cấu hình](treehouse.toml.example)
 - [Cách hoạt động và lý do thiết kế](docs/design.md)
 

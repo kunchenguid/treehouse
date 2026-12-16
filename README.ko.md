@@ -71,6 +71,8 @@ treehouse return "$path"
 ## 문서
 
 - [레퍼런스](docs/reference.md): 모든 명령, 플래그, 설정
+- [누락된 풀 상태 복구](docs/reference.md#recovering-missing-pool-state)
+- [APFS의 쓰기 시 복사 공유](docs/reference.md#apfs-copy-on-write-sharing)
 - [설정 파일](treehouse.toml.example)
 - [동작 방식과 설계 이유](docs/design.md)
 

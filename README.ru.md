@@ -71,6 +71,8 @@ treehouse return "$path"
 ## Документация
 
 - [Справочник](docs/reference.md) — все команды, флаги и настройки
+- [Восстановление утраченного состояния пула](docs/reference.md#recovering-missing-pool-state)
+- [Совместное использование файлов с копированием при записи на APFS](docs/reference.md#apfs-copy-on-write-sharing)
 - [Файл настроек](treehouse.toml.example)
 - [Как это работает и почему](docs/design.md)
 

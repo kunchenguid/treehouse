@@ -71,6 +71,8 @@ treehouse return "$path"
 ## 文件
 
 - [參考手冊](docs/reference.md)：所有指令、旗標和設定
+- [復原遺失的工作樹集區狀態](docs/reference.md#recovering-missing-pool-state)
+- [APFS 寫入時複製共用](docs/reference.md#apfs-copy-on-write-sharing)
 - [設定檔](treehouse.toml.example)
 - [運作方式與設計原因](docs/design.md)
 

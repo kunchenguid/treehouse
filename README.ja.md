@@ -71,6 +71,8 @@ treehouse return "$path"
 ## ドキュメント
 
 - [リファレンス](docs/reference.md)：すべてのコマンド、フラグ、設定
+- [失われたプールの状態を復旧する](docs/reference.md#recovering-missing-pool-state)
+- [APFS のコピーオンライト共有](docs/reference.md#apfs-copy-on-write-sharing)
 - [設定ファイル](treehouse.toml.example)
 - [仕組みと設計の理由](docs/design.md)
 

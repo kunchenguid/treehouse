@@ -71,6 +71,8 @@ treehouse return "$path"
 ## 文档
 
 - [参考手册](docs/reference.md)：所有命令、选项和设置
+- [恢复丢失的工作树池状态](docs/reference.md#recovering-missing-pool-state)
+- [APFS 写时复制共享](docs/reference.md#apfs-copy-on-write-sharing)
 - [配置文件](treehouse.toml.example)
 - [工作原理与设计原因](docs/design.md)
 

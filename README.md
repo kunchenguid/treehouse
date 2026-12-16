@@ -71,6 +71,8 @@ treehouse return "$path"
 ## Docs
 
 - [Reference](docs/reference.md) - every command, flag and setting
+- [Recovering missing pool state](docs/reference.md#recovering-missing-pool-state)
+- [APFS copy-on-write sharing](docs/reference.md#apfs-copy-on-write-sharing)
 - [Settings file](treehouse.toml.example)
 - [How it works, and why](docs/design.md)
 

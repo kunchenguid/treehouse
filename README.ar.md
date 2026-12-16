@@ -71,6 +71,8 @@ treehouse return "$path"
 ## التوثيق
 
 - [المرجع](docs/reference.md): جميع الأوامر والخيارات والإعدادات
+- [استعادة حالة المجموعة المفقودة](docs/reference.md#recovering-missing-pool-state)
+- [المشاركة بالنسخ عند الكتابة على APFS](docs/reference.md#apfs-copy-on-write-sharing)
 - [ملف الإعدادات](treehouse.toml.example)
 - [كيف يعمل ولماذا صُمّم هكذا](docs/design.md)
 
