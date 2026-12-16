@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix, 
 
 ```sh
 $ cd myproject
-$ treehouse                    # get a worktree and step into it
+$ treehouse get -b my-task # enter a worktree on a new branch
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # run any agent, make changes, push your branch
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **Ready at once** - dependencies and build cache are still there from last time.
 - **No collisions** - a worktree in use is never handed to someone else.
-- **Your local files come along** - list `.env` and friends in `.worktreeinclude`.
+- **Your local files come along** - commit [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files) to list Git-ignored files, such as `.env`, to copy into the worktree.
 - **Nothing running in the background** - no daemon, only a command. Git by default, Jujutsu experimentally.
 
 ## What it will not do
 
 - Hand out a worktree that still has uncommitted or unmerged work, or that belongs to another clone.
-- Throw away uncommitted changes without asking. Commit and push before you `exit`: a returned worktree is reset.
+- Throw away uncommitted tracked changes or untracked, non-ignored files without asking. Commit and push before you `exit`: a returned worktree is reset. Save edits to seeded files elsewhere; Treehouse removes those copies without asking.
 - Delete anything on `treehouse prune` until you add `--yes`.
 
 ## Docs

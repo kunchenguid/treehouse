@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix�
 
 ```sh
 $ cd myproject
-$ treehouse                    # ワークツリーを取得して中に入る
+$ treehouse get -b my-task # 新しいブランチのワークツリーに入る
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # 任意のエージェントを実行し、変更を加えてブランチをプッシュする
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **すぐに使える**：前回の依存関係とビルドキャッシュが残っています。
 - **競合しない**：使用中のワークツリーがほかの利用者に割り当てられることはありません。
-- **ローカルファイルも引き継げる**：`.env` などを `.worktreeinclude` に記載します。
+- **ローカルファイルも引き継げる**：[`.worktreeinclude`](docs/reference.md#seeding-gitignored-files) に、`.env` など Git に無視されるファイルのうちワークツリーにコピーするものを記載し、コミットします。
 - **バックグラウンドで動作しない**：デーモンは不要で、コマンドだけで動作します。既定は Git で、Jujutsu は試験的に利用できます。
 
 ## しないこと
 
 - 未コミットまたは未マージの作業が残るワークツリーや、別のクローンに属するワークツリーを割り当てません。
-- 確認せずに未コミットの変更を破棄しません。`exit` の前にコミットしてプッシュしてください。返却されたワークツリーはリセットされます。
+- 追跡対象ファイルの未コミットの変更や、追跡対象外かつ無視対象外のファイルを、確認せずに破棄しません。`exit` の前にコミットしてプッシュしてください。返却されたワークツリーはリセットされます。初期コピーされたファイルへの編集は別の場所に保存してください。Treehouse はそれらのコピーを確認せずに削除します。
 - `--yes` を付けない限り、`treehouse prune` で何も削除しません。
 
 ## ドキュメント

@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Cài 
 
 ```sh
 $ cd myproject
-$ treehouse                    # nhận một worktree và chuyển vào đó
+$ treehouse get -b my-task # vào worktree trên một nhánh mới
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # chạy tác tử bất kỳ, sửa mã và đẩy nhánh của bạn
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **Dùng được ngay**: các gói phụ thuộc và bộ nhớ đệm bản dựng từ lần trước vẫn còn.
 - **Không xung đột**: worktree đang được sử dụng không được cấp cho ai khác.
-- **Mang theo tệp cục bộ**: liệt kê `.env` và các tệp tương tự trong `.worktreeinclude`.
+- **Mang theo tệp cục bộ**: commit [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files) để liệt kê các tệp bị Git bỏ qua, chẳng hạn như `.env`, cần sao chép vào worktree.
 - **Không có tiến trình chạy nền**: không cần daemon, chỉ có lệnh. Git là mặc định, Jujutsu được hỗ trợ thử nghiệm.
 
 ## Treehouse sẽ không làm gì
 
 - Cấp worktree còn công việc chưa commit hoặc chưa hợp nhất, hoặc thuộc về một bản sao khác của kho mã.
-- Bỏ thay đổi chưa commit mà không hỏi. Hãy commit và đẩy nhánh trước khi `exit`: worktree sẽ được đặt lại khi bạn trả.
+- Bỏ các thay đổi chưa commit trong tệp được theo dõi hoặc các tệp chưa được theo dõi và không bị bỏ qua mà không hỏi. Hãy commit và đẩy nhánh trước khi `exit`: worktree sẽ được đặt lại khi bạn trả. Lưu các chỉnh sửa đối với tệp được sao chép vào worktree ở nơi khác; Treehouse xóa những bản sao đó mà không hỏi.
 - Xóa bất cứ thứ gì bằng `treehouse prune` nếu bạn chưa thêm `--yes`.
 
 ## Tài liệu

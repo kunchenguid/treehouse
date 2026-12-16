@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix, 
 
 ```sh
 $ cd myproject
-$ treehouse                    # consigue un worktree y entra en él
+$ treehouse get -b my-task # entra en un worktree en una rama nueva
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # ejecuta cualquier agente, haz cambios y sube tu rama
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **Listo al instante**: se conservan las dependencias y la caché de compilación de la última vez.
 - **Sin colisiones**: un worktree en uso no se asigna a nadie más.
-- **Tus archivos locales te acompañan**: añade `.env` y archivos similares a `.worktreeinclude`.
+- **Tus archivos locales te acompañan**: incluye [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files) en un commit para listar los archivos ignorados por Git, como `.env`, que se copiarán al worktree.
 - **Nada en segundo plano**: no hay demonio, solo un comando. Git de forma predeterminada, Jujutsu de forma experimental.
 
 ## Lo que no hará
 
 - Asignar un worktree que todavía tenga cambios sin confirmar o sin fusionar, o que pertenezca a otro clon.
-- Descartar cambios sin confirmar sin preguntarte. Confirma los cambios y sube tu rama antes de ejecutar `exit`: al devolver un worktree, se restablece.
+- Descartar cambios sin confirmar en archivos rastreados o archivos sin rastrear y no ignorados sin preguntarte. Confirma los cambios y sube tu rama antes de ejecutar `exit`: al devolver un worktree, se restablece. Guarda en otro lugar las modificaciones de los archivos copiados al worktree; Treehouse elimina esas copias sin preguntarte.
 - Borrar nada con `treehouse prune` hasta que añadas `--yes`.
 
 ## Documentación

@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix, 
 
 ```sh
 $ cd myproject
-$ treehouse                    # 워크트리를 받아 그 안으로 이동
+$ treehouse get -b my-task # 새 브랜치의 워크트리로 이동
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # 원하는 에이전트를 실행하고, 변경한 뒤 브랜치를 푸시
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **즉시 사용 가능**: 지난번에 설치한 의존성과 빌드 캐시가 남아 있습니다.
 - **충돌 방지**: 사용 중인 워크트리는 다른 사람에게 할당하지 않습니다.
-- **로컬 파일도 함께 사용**: `.env` 같은 파일을 `.worktreeinclude`에 적어 두세요.
+- **로컬 파일도 함께 사용**: `.env`처럼 Git이 무시하는 파일 중 워크트리에 복사할 파일을 [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files)에 나열하고 커밋하세요.
 - **백그라운드 실행 없음**: 데몬 없이 명령만 실행합니다. 기본값은 Git이며 Jujutsu는 실험적으로 지원합니다.
 
 ## 하지 않는 일
 
 - 커밋하지 않았거나 병합하지 않은 작업이 남은 워크트리, 또는 다른 클론에 속한 워크트리는 할당하지 않습니다.
-- 확인 없이 커밋하지 않은 변경 사항을 버리지 않습니다. 반환한 워크트리는 초기화되므로 `exit` 전에 커밋하고 푸시하세요.
+- 추적 중인 파일의 커밋하지 않은 변경 사항이나 추적되지 않으며 무시 대상도 아닌 파일을 확인 없이 버리지 않습니다. 반환한 워크트리는 초기화되므로 `exit` 전에 커밋하고 푸시하세요. 초기 복사된 파일의 수정 내용은 다른 곳에 저장하세요. Treehouse는 확인 없이 해당 복사본을 삭제합니다.
 - `--yes`를 추가하기 전에는 `treehouse prune`으로 아무것도 삭제하지 않습니다.
 
 ## 문서

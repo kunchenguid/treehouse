@@ -33,7 +33,7 @@ Windows： `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [通
 
 ```sh
 $ cd myproject
-$ treehouse                    # 获取并进入工作树
+$ treehouse get -b my-task # 进入新分支上的工作树
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # 运行任意智能体，修改代码并推送分支
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **即取即用**：上次安装的依赖和构建缓存仍然保留。
 - **互不冲突**：正在使用的工作树不会分给其他人。
-- **带上本地文件**：把 `.env` 等文件列在 `.worktreeinclude` 中。
+- **带上本地文件**：提交 [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files)，在其中列出要复制到工作树的、被 Git 忽略的文件，例如 `.env`。
 - **没有后台进程**：不需要守护进程，只需运行命令。默认使用 Git，实验性支持 Jujutsu。
 
 ## Treehouse 不会做的事
 
 - 分配还有未提交或未合并工作的工作树，或分配属于另一个克隆的工作树。
-- 未经确认就丢弃未提交的更改。执行 `exit` 前请先提交并推送，因为归还时工作树会被重置。
+- 未经确认就丢弃已跟踪文件中未提交的更改，或未跟踪且未被忽略的文件。执行 `exit` 前请先提交并推送，因为归还时工作树会被重置。对初始复制文件的修改请另存到其他位置；Treehouse 会直接删除这些副本，不会询问。
 - 在你添加 `--yes` 之前，`treehouse prune` 不会删除任何内容。
 
 ## 文档

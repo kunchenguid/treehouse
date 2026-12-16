@@ -33,7 +33,7 @@ Windows : `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix,
 
 ```sh
 $ cd myproject
-$ treehouse                    # obtenir un worktree et y entrer
+$ treehouse get -b my-task # entrer dans un worktree sur une nouvelle branche
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # lancer l’agent de votre choix, apporter des modifications et pousser votre branche
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **Prêt à l’emploi** : les dépendances et le cache de compilation de la dernière session sont toujours là.
 - **Pas de collisions** : un worktree en cours d’utilisation n’est attribué à personne d’autre.
-- **Vos fichiers locaux vous suivent** : listez `.env` et les fichiers similaires dans `.worktreeinclude`.
+- **Vos fichiers locaux vous suivent** : commitez [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files) pour y lister les fichiers ignorés par Git, comme `.env`, à copier dans le worktree.
 - **Rien en arrière-plan** : pas de démon, juste une commande. Git par défaut, Jujutsu à titre expérimental.
 
 ## Ce que Treehouse ne fera pas
 
 - Attribuer un worktree qui contient encore des modifications non commitées ou non fusionnées, ou qui appartient à un autre clone.
-- Supprimer des modifications non commitées sans vous demander. Commitez vos modifications et poussez votre branche avant `exit` : un worktree rendu est réinitialisé.
+- Supprimer sans vous demander des modifications non commitées de fichiers suivis ou des fichiers non suivis et non ignorés. Commitez vos modifications et poussez votre branche avant `exit` : un worktree rendu est réinitialisé. Enregistrez ailleurs les modifications apportées aux fichiers copiés dans le worktree ; Treehouse supprime ces copies sans vous demander.
 - Supprimer quoi que ce soit avec `treehouse prune` tant que vous n’ajoutez pas `--yes`.
 
 ## Documentation

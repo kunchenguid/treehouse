@@ -33,7 +33,7 @@ Windows: `irm https://kunchenguid.github.io/treehouse/install.ps1 | iex`. [Nix, 
 
 ```sh
 $ cd myproject
-$ treehouse                    # einen Worktree holen und hineinwechseln
+$ treehouse get -b my-task # einen Worktree auf einem neuen Branch betreten
 🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type 'exit' to return.
 
 $ claude                       # einen beliebigen Agenten starten, Änderungen vornehmen, den Branch pushen
@@ -59,13 +59,13 @@ treehouse return "$path"
 
 - **Sofort einsatzbereit** – Abhängigkeiten und Build-Cache sind vom letzten Mal noch da.
 - **Keine Kollisionen** – Ein belegter Worktree wird niemand anderem zugeteilt.
-- **Deine lokalen Dateien kommen mit** – Führe `.env` und ähnliche Dateien in `.worktreeinclude` auf.
+- **Deine lokalen Dateien kommen mit** - Committe [`.worktreeinclude`](docs/reference.md#seeding-gitignored-files), um von Git ignorierte Dateien wie `.env` aufzulisten, die in den Worktree kopiert werden sollen.
 - **Nichts läuft im Hintergrund** – Kein Daemon, nur ein Befehl. Standardmäßig Git, experimentell Jujutsu.
 
 ## Was Treehouse nicht tut
 
 - Einen Worktree vergeben, der noch nicht committete oder nicht gemergte Änderungen enthält oder zu einem anderen Klon gehört.
-- Nicht committete Änderungen ohne Nachfrage verwerfen. Committe und pushe vor `exit`: Bei der Rückgabe wird der Worktree zurückgesetzt.
+- Nicht committete Änderungen an versionierten Dateien oder unversionierte, nicht ignorierte Dateien ohne Nachfrage verwerfen. Committe und pushe vor `exit`: Bei der Rückgabe wird der Worktree zurückgesetzt. Sichere Änderungen an den hineinkopierten Dateien an anderer Stelle; Treehouse entfernt diese Kopien ohne Nachfrage.
 - Mit `treehouse prune` etwas löschen, solange du nicht `--yes` hinzufügst.
 
 ## Dokumentation
