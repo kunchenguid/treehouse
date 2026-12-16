@@ -1,0 +1,63 @@
+<h1 align="center" dir="auto">treehouse</h1>
+<p align="center" dir="auto">
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/ci.yml"><img alt="CI" src="https://camo.githubusercontent.com/5344f0323b9dd2ead49fd422a38ebaf643e9f061bcdc9623fc85659ee07159b0/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f63692e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d4349" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/ci.yml?style=flat-square&amp;label=CI" style="max-width: 100%;"></a>
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/release.yml"><img alt="Release" src="https://camo.githubusercontent.com/47e54bac1a0401132ac566c628885980aaa2cc18d1823dc5bbff733b3ae19449/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f72656c656173652e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d52656c65617365" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/release.yml?style=flat-square&amp;label=Release" style="max-width: 100%;"></a>
+  <a href="#"><img alt="Platform" src="https://camo.githubusercontent.com/ff8db08ab2b28b5bf14aeaec89341d17f84744d73c500171aec2910918680eb5/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f706c6174666f726d2d6d61634f532532302537432532304c696e757825323025374325323057696e646f77732d626c75653f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://x.com/kunchenguid" rel="nofollow"><img alt="X" src="https://camo.githubusercontent.com/18bcfec3cf2220d93ba1ab8f77c6a6d52b753bfa59b88beee0d7aff0c868c98d/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f582d406b756e6368656e677569642d626c61636b3f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/X-@kunchenguid-black?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://discord.gg/Wsy2NpnZDu" rel="nofollow"><img alt="Discord" src="https://camo.githubusercontent.com/253f499fdcb3023345ef6488d9718953cf386e53bb42948647af88ea8d4f7134/68747470733a2f2f696d672e736869656c64732e696f2f646973636f72642f313433393930313833313033383736333039323f7374796c653d666c61742d737175617265266c6162656c3d646973636f7264" data-canonical-src="https://img.shields.io/discord/1439901831038763092?style=flat-square&amp;label=discord" style="max-width: 100%;"></a>
+</p>
+<h3 align="center" dir="auto">ワークツリーの管理を、手間なく。</h3>
+<p align="center" dir="auto"><a href="README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a></p>
+<p align="center" dir="auto">
+  <a target="_blank" rel="noopener noreferrer nofollow" href="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif"><img src="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif" alt="Treehouse のデモ" width="800" data-animated-image="" style="max-width: 100%;"></a>
+</p>
+<p dir="auto">エージェントごとに専用のリポジトリのコピーを用意し、すぐに作業を始められます。</p>
+<p dir="auto">エージェントのセッションごとに新しいワークツリーを作ると、依存関係が未インストールで、ビルドキャッシュも空の状態から始まります。<br>
+Treehouse はワークツリーをプールして再利用します。エージェントは準備済みの環境ですぐに作業を始められ、互いの作業に干渉しません。</p>
+<h2 dir="auto">インストール</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">curl -fsSL https://kunchenguid.github.io/treehouse/install.sh <span class="pl-k">|</span> sh</pre></div>
+<p dir="auto">Windows: <code class="notranslate">irm https://kunchenguid.github.io/treehouse/install.ps1 | iex</code>. <a href="docs/install.md">Nix、Go、ソースからのインストール</a></p>
+<h2 dir="auto">使い方</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">$ <span class="pl-c1">cd</span> myproject
+$ treehouse                    <span class="pl-c"><span class="pl-c">#</span> ワークツリーを取得して中に入る</span>
+🌳 Entered worktree at <span class="pl-k">~</span>/.treehouse/myproject-a1b2c3/1/myproject. Type <span class="pl-s"><span class="pl-pds">'</span>exit<span class="pl-pds">'</span></span> to return.
+
+$ claude                       <span class="pl-c"><span class="pl-c">#</span> 任意のエージェントを実行し、変更を加えてブランチをプッシュする</span>
+
+$ <span class="pl-c1">exit</span>                         <span class="pl-c"><span class="pl-c">#</span> ワークツリーを返却する</span>
+🌳 Worktree returned to pool.</pre></div>
+<p dir="auto">または、すでに使っているエージェントに次のように指示します。</p>
+<pre lang="text" class="notranslate"><code class="notranslate">https://github.com/kunchenguid/treehouse から Treehouse をインストールしてください。このリポジトリで起動するエージェントごとに `treehouse get --lease` で専用のワークツリーを取得し、そのエージェントの作業が終わったら返却してください。
+</code></pre>
+<p dir="auto">サブシェルを開かずにパスだけが必要なスクリプトでは、次のようにします。</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">path=<span class="pl-s"><span class="pl-pds">$(</span>treehouse get --lease<span class="pl-pds">)</span></span>
+treehouse <span class="pl-k">return</span> <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span></pre></div>
+<h2 dir="auto">できること</h2>
+<ul dir="auto">
+<li><strong>すぐに使える</strong>：前回の依存関係とビルドキャッシュが残っています。</li>
+<li><strong>競合しない</strong>：使用中のワークツリーがほかの利用者に割り当てられることはありません。</li>
+<li><strong>ローカルファイルも引き継げる</strong>：<code class="notranslate">.env</code> などを <code class="notranslate">.worktreeinclude</code> に記載します。</li>
+<li><strong>バックグラウンドで動作しない</strong>：デーモンは不要で、コマンドだけで動作します。既定は Git で、Jujutsu は試験的に利用できます。</li>
+</ul>
+<h2 dir="auto">しないこと</h2>
+<ul dir="auto">
+<li>未コミットまたは未マージの作業が残るワークツリーや、別のクローンに属するワークツリーを割り当てません。</li>
+<li>確認せずに未コミットの変更を破棄しません。<code class="notranslate">exit</code> の前にコミットしてプッシュしてください。返却されたワークツリーはリセットされます。</li>
+<li><code class="notranslate">--yes</code> を付けない限り、<code class="notranslate">treehouse prune</code> で何も削除しません。</li>
+</ul>
+<h2 dir="auto">ドキュメント</h2>
+<ul dir="auto">
+<li><a href="docs/reference.md">リファレンス</a>：すべてのコマンド、フラグ、設定</li>
+<li><a href="treehouse.toml.example">設定ファイル</a></li>
+<li><a href="docs/design.md">仕組みと設計の理由</a></li>
+</ul>
+<h2 dir="auto">コントリビュート</h2>
+<p dir="auto"><a href="CONTRIBUTING.md">CONTRIBUTING.md</a></p>
+<h2 dir="auto">スターの推移</h2>
+<a href="https://www.star-history.com/?repos=kunchenguid%2Ftreehouse&amp;type=date&amp;legend=top-left" rel="nofollow">
+ <themed-picture data-catalyst-inline="true"><picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://camo.githubusercontent.com/ca6c6f5b0b5ec024df7243c6f3b2260539b2b3ecf8998298f500197b9e196e98/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465267468656d653d6461726b266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;theme=dark&amp;legend=top-left">
+   <source media="(prefers-color-scheme: light)" srcset="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+   <img alt="スター数の推移グラフ" src="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+ </picture></themed-picture>
+</a>

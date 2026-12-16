@@ -1,0 +1,17 @@
+How It Works: complete original section and subsections preserved byte-for-byte.
+CLI Reference: complete original section and subsections preserved byte-for-byte.
+Configuration: complete original section and subsections preserved byte-for-byte.
+Alternate Nix, Go, and source instructions: complete original text preserved byte-for-byte.
+Development: complete original section preserved byte-for-byte.
+README.ar.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.de.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.es.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.fr.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.ja.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.ko.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.pt-BR.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.ru.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.vi.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.zh-CN.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.
+README.zh-Hant.md: installation command, shell tokens, path-only lease example, checkout path, and sample CLI output preserved.

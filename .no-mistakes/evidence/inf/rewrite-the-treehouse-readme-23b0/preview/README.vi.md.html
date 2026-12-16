@@ -1,0 +1,63 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="file://~/.no-mistakes/evidence/01MA02EKW5H34T8EHN5ZMEKY6P/github-render/markdown.css"><style>body{background:#fff}.markdown-body{box-sizing:border-box;min-width:200px;max-width:980px;margin:32px auto;padding:32px;border:1px solid #d1d9e0;border-radius:6px}</style><article class="markdown-body"><h1 align="center" dir="auto">treehouse</h1>
+<p align="center" dir="auto">
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/ci.yml"><img alt="CI" src="https://camo.githubusercontent.com/5344f0323b9dd2ead49fd422a38ebaf643e9f061bcdc9623fc85659ee07159b0/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f63692e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d4349" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/ci.yml?style=flat-square&amp;label=CI" style="max-width: 100%;"></a>
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/release.yml"><img alt="Release" src="https://camo.githubusercontent.com/47e54bac1a0401132ac566c628885980aaa2cc18d1823dc5bbff733b3ae19449/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f72656c656173652e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d52656c65617365" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/release.yml?style=flat-square&amp;label=Release" style="max-width: 100%;"></a>
+  <a href="#"><img alt="Platform" src="https://camo.githubusercontent.com/ff8db08ab2b28b5bf14aeaec89341d17f84744d73c500171aec2910918680eb5/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f706c6174666f726d2d6d61634f532532302537432532304c696e757825323025374325323057696e646f77732d626c75653f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://x.com/kunchenguid" rel="nofollow"><img alt="X" src="https://camo.githubusercontent.com/18bcfec3cf2220d93ba1ab8f77c6a6d52b753bfa59b88beee0d7aff0c868c98d/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f582d406b756e6368656e677569642d626c61636b3f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/X-@kunchenguid-black?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://discord.gg/Wsy2NpnZDu" rel="nofollow"><img alt="Discord" src="https://camo.githubusercontent.com/253f499fdcb3023345ef6488d9718953cf386e53bb42948647af88ea8d4f7134/68747470733a2f2f696d672e736869656c64732e696f2f646973636f72642f313433393930313833313033383736333039323f7374796c653d666c61742d737175617265266c6162656c3d646973636f7264" data-canonical-src="https://img.shields.io/discord/1439901831038763092?style=flat-square&amp;label=discord" style="max-width: 100%;"></a>
+</p>
+<h3 align="center" dir="auto">Dùng worktree mà không phải tự quản lý.</h3>
+<p align="center" dir="auto"><a href="README.md.html">English</a> · <a href="README.ar.md.html">العربية</a> · <a href="README.de.md.html">Deutsch</a> · <a href="README.es.md.html">Español</a> · <a href="README.fr.md.html">Français</a> · <a href="README.ja.md.html">日本語</a> · <a href="README.ko.md.html">한국어</a> · <a href="README.pt-BR.md.html">Português (Brasil)</a> · <a href="README.ru.md.html">Русский</a> · <strong>Tiếng Việt</strong> · <a href="README.zh-CN.md.html">简体中文</a> · <a href="README.zh-Hant.md.html">繁體中文</a></p>
+<p align="center" dir="auto">
+  <a target="_blank" rel="noopener noreferrer nofollow" href="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif"><img src="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif" alt="Bản minh họa Treehouse" width="800" data-animated-image="" style="max-width: 100%;"></a>
+</p>
+<p dir="auto">Cấp cho mỗi tác tử một bản sao riêng của kho mã, sẵn sàng dùng ngay.</p>
+<p dir="auto">Nếu tạo worktree mới cho mỗi phiên của tác tử, bạn sẽ bắt đầu mà chưa có các gói phụ thuộc và bộ nhớ đệm bản dựng cũng trống.<br>
+Treehouse giữ một nhóm worktree và cấp lại khi cần, nên các tác tử có thể bắt đầu trong môi trường đã chuẩn bị sẵn mà không cản trở nhau.</p>
+<h2 dir="auto">Cài đặt</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">curl -fsSL https://kunchenguid.github.io/treehouse/install.sh <span class="pl-k">|</span> sh</pre></div>
+<p dir="auto">Windows: <code class="notranslate">irm https://kunchenguid.github.io/treehouse/install.ps1 | iex</code>. <a href="docs/install.md.html">Cài bằng Nix, Go hoặc từ mã nguồn</a></p>
+<h2 dir="auto">Sử dụng</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">$ <span class="pl-c1">cd</span> myproject
+$ treehouse                    <span class="pl-c"><span class="pl-c">#</span> nhận một worktree và chuyển vào đó</span>
+🌳 Entered worktree at <span class="pl-k">~</span>/.treehouse/myproject-a1b2c3/1/myproject. Type <span class="pl-s"><span class="pl-pds">'</span>exit<span class="pl-pds">'</span></span> to return.
+
+$ claude                       <span class="pl-c"><span class="pl-c">#</span> chạy tác tử bất kỳ, sửa mã và đẩy nhánh của bạn</span>
+
+$ <span class="pl-c1">exit</span>                         <span class="pl-c"><span class="pl-c">#</span> trả lại worktree</span>
+🌳 Worktree returned to pool.</pre></div>
+<p dir="auto">Hoặc gửi chỉ dẫn sau cho tác tử bạn đang dùng:</p>
+<pre lang="text" class="notranslate"><code class="notranslate">Cài Treehouse từ https://github.com/kunchenguid/treehouse. Sau đó, cấp cho mỗi tác tử bạn khởi chạy trong kho mã này một worktree riêng bằng `treehouse get --lease` và trả lại worktree khi tác tử đó làm xong.
+</code></pre>
+<p dir="auto">Với tập lệnh chỉ cần đường dẫn, không cần mở trình shell con:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">path=<span class="pl-s"><span class="pl-pds">$(</span>treehouse get --lease<span class="pl-pds">)</span></span>
+treehouse <span class="pl-k">return</span> <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span></pre></div>
+<h2 dir="auto">Bạn nhận được gì</h2>
+<ul dir="auto">
+<li><strong>Dùng được ngay</strong>: các gói phụ thuộc và bộ nhớ đệm bản dựng từ lần trước vẫn còn.</li>
+<li><strong>Không xung đột</strong>: worktree đang được sử dụng không được cấp cho ai khác.</li>
+<li><strong>Mang theo tệp cục bộ</strong>: liệt kê <code class="notranslate">.env</code> và các tệp tương tự trong <code class="notranslate">.worktreeinclude</code>.</li>
+<li><strong>Không có tiến trình chạy nền</strong>: không cần daemon, chỉ có lệnh. Git là mặc định, Jujutsu được hỗ trợ thử nghiệm.</li>
+</ul>
+<h2 dir="auto">Treehouse sẽ không làm gì</h2>
+<ul dir="auto">
+<li>Cấp worktree còn công việc chưa commit hoặc chưa hợp nhất, hoặc thuộc về một bản sao khác của kho mã.</li>
+<li>Bỏ thay đổi chưa commit mà không hỏi. Hãy commit và đẩy nhánh trước khi <code class="notranslate">exit</code>: worktree sẽ được đặt lại khi bạn trả.</li>
+<li>Xóa bất cứ thứ gì bằng <code class="notranslate">treehouse prune</code> nếu bạn chưa thêm <code class="notranslate">--yes</code>.</li>
+</ul>
+<h2 dir="auto">Tài liệu</h2>
+<ul dir="auto">
+<li><a href="docs/reference.md.html">Tham chiếu</a>: mọi lệnh, cờ và tùy chọn cấu hình</li>
+<li><a href="treehouse.toml.example">Tệp cấu hình</a></li>
+<li><a href="docs/design.md.html">Cách hoạt động và lý do thiết kế</a></li>
+</ul>
+<h2 dir="auto">Đóng góp</h2>
+<p dir="auto"><a href="CONTRIBUTING.md.html">CONTRIBUTING.md</a></p>
+<h2 dir="auto">Lịch sử sao</h2>
+<a href="https://www.star-history.com/?repos=kunchenguid%2Ftreehouse&amp;type=date&amp;legend=top-left" rel="nofollow">
+ <themed-picture data-catalyst-inline="true"><picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://camo.githubusercontent.com/ca6c6f5b0b5ec024df7243c6f3b2260539b2b3ecf8998298f500197b9e196e98/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465267468656d653d6461726b266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;theme=dark&amp;legend=top-left">
+   <source media="(prefers-color-scheme: light)" srcset="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+   <img alt="Biểu đồ lịch sử sao" src="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+ </picture></themed-picture>
+</a></article>

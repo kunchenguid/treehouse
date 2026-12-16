@@ -1,0 +1,63 @@
+<h1 align="center" dir="auto">treehouse</h1>
+<p align="center" dir="auto">
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/ci.yml"><img alt="CI" src="https://camo.githubusercontent.com/5344f0323b9dd2ead49fd422a38ebaf643e9f061bcdc9623fc85659ee07159b0/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f63692e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d4349" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/ci.yml?style=flat-square&amp;label=CI" style="max-width: 100%;"></a>
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/release.yml"><img alt="Release" src="https://camo.githubusercontent.com/47e54bac1a0401132ac566c628885980aaa2cc18d1823dc5bbff733b3ae19449/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f72656c656173652e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d52656c65617365" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/release.yml?style=flat-square&amp;label=Release" style="max-width: 100%;"></a>
+  <a href="#"><img alt="Platform" src="https://camo.githubusercontent.com/ff8db08ab2b28b5bf14aeaec89341d17f84744d73c500171aec2910918680eb5/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f706c6174666f726d2d6d61634f532532302537432532304c696e757825323025374325323057696e646f77732d626c75653f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://x.com/kunchenguid" rel="nofollow"><img alt="X" src="https://camo.githubusercontent.com/18bcfec3cf2220d93ba1ab8f77c6a6d52b753bfa59b88beee0d7aff0c868c98d/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f582d406b756e6368656e677569642d626c61636b3f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/X-@kunchenguid-black?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://discord.gg/Wsy2NpnZDu" rel="nofollow"><img alt="Discord" src="https://camo.githubusercontent.com/253f499fdcb3023345ef6488d9718953cf386e53bb42948647af88ea8d4f7134/68747470733a2f2f696d672e736869656c64732e696f2f646973636f72642f313433393930313833313033383736333039323f7374796c653d666c61742d737175617265266c6162656c3d646973636f7264" data-canonical-src="https://img.shields.io/discord/1439901831038763092?style=flat-square&amp;label=discord" style="max-width: 100%;"></a>
+</p>
+<h3 align="center" dir="auto">Worktrees verwalten, ohne sich um ihre Verwaltung zu kümmern.</h3>
+<p align="center" dir="auto"><a href="README.md">English</a> · <a href="README.ar.md">العربية</a> · <strong>Deutsch</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a></p>
+<p align="center" dir="auto">
+  <a target="_blank" rel="noopener noreferrer nofollow" href="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif"><img src="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif" alt="Treehouse-Demo" width="800" data-animated-image="" style="max-width: 100%;"></a>
+</p>
+<p dir="auto">Gib jedem deiner Agenten eine eigene Kopie des Repositorys, die sofort bereitsteht.</p>
+<p dir="auto">Ein neuer Worktree für jede Agentensitzung startet ohne installierte Abhängigkeiten und ohne gefüllten Build-Cache.<br>
+Treehouse hält einen Pool von Worktrees vor und vergibt sie erneut. So können deine Agenten mit einer vorbereiteten Umgebung loslegen, ohne sich in die Quere zu kommen.</p>
+<h2 dir="auto">Installation</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">curl -fsSL https://kunchenguid.github.io/treehouse/install.sh <span class="pl-k">|</span> sh</pre></div>
+<p dir="auto">Windows: <code class="notranslate">irm https://kunchenguid.github.io/treehouse/install.ps1 | iex</code>. <a href="docs/install.md">Nix, Go und Quellcode</a></p>
+<h2 dir="auto">Verwendung</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">$ <span class="pl-c1">cd</span> myproject
+$ treehouse                    <span class="pl-c"><span class="pl-c">#</span> einen Worktree holen und hineinwechseln</span>
+🌳 Entered worktree at <span class="pl-k">~</span>/.treehouse/myproject-a1b2c3/1/myproject. Type <span class="pl-s"><span class="pl-pds">'</span>exit<span class="pl-pds">'</span></span> to return.
+
+$ claude                       <span class="pl-c"><span class="pl-c">#</span> einen beliebigen Agenten starten, Änderungen vornehmen, den Branch pushen</span>
+
+$ <span class="pl-c1">exit</span>                         <span class="pl-c"><span class="pl-c">#</span> Worktree zurückgeben</span>
+🌳 Worktree returned to pool.</pre></div>
+<p dir="auto">Oder gib dem Agenten, den du bereits nutzt, diese Anweisung:</p>
+<pre lang="text" class="notranslate"><code class="notranslate">Installiere Treehouse von https://github.com/kunchenguid/treehouse. Gib dann jedem Agenten, den du in diesem Repository startest, mit `treehouse get --lease` einen eigenen Worktree und gib ihn zurück, wenn der Agent fertig ist.
+</code></pre>
+<p dir="auto">Für ein Skript, das nur einen Pfad und keine Subshell braucht:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">path=<span class="pl-s"><span class="pl-pds">$(</span>treehouse get --lease<span class="pl-pds">)</span></span>
+treehouse <span class="pl-k">return</span> <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span></pre></div>
+<h2 dir="auto">Das bekommst du</h2>
+<ul dir="auto">
+<li><strong>Sofort einsatzbereit</strong> – Abhängigkeiten und Build-Cache sind vom letzten Mal noch da.</li>
+<li><strong>Keine Kollisionen</strong> – Ein belegter Worktree wird niemand anderem zugeteilt.</li>
+<li><strong>Deine lokalen Dateien kommen mit</strong> – Führe <code class="notranslate">.env</code> und ähnliche Dateien in <code class="notranslate">.worktreeinclude</code> auf.</li>
+<li><strong>Nichts läuft im Hintergrund</strong> – Kein Daemon, nur ein Befehl. Standardmäßig Git, experimentell Jujutsu.</li>
+</ul>
+<h2 dir="auto">Was Treehouse nicht tut</h2>
+<ul dir="auto">
+<li>Einen Worktree vergeben, der noch nicht committete oder nicht gemergte Änderungen enthält oder zu einem anderen Klon gehört.</li>
+<li>Nicht committete Änderungen ohne Nachfrage verwerfen. Committe und pushe vor <code class="notranslate">exit</code>: Bei der Rückgabe wird der Worktree zurückgesetzt.</li>
+<li>Mit <code class="notranslate">treehouse prune</code> etwas löschen, solange du nicht <code class="notranslate">--yes</code> hinzufügst.</li>
+</ul>
+<h2 dir="auto">Dokumentation</h2>
+<ul dir="auto">
+<li><a href="docs/reference.md">Referenz</a> – alle Befehle, Optionen und Einstellungen</li>
+<li><a href="treehouse.toml.example">Konfigurationsdatei</a></li>
+<li><a href="docs/design.md">Wie und warum es so funktioniert</a></li>
+</ul>
+<h2 dir="auto">Mitwirken</h2>
+<p dir="auto"><a href="CONTRIBUTING.md">CONTRIBUTING.md</a></p>
+<h2 dir="auto">Entwicklung der Sterne</h2>
+<a href="https://www.star-history.com/?repos=kunchenguid%2Ftreehouse&amp;type=date&amp;legend=top-left" rel="nofollow">
+ <themed-picture data-catalyst-inline="true"><picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://camo.githubusercontent.com/ca6c6f5b0b5ec024df7243c6f3b2260539b2b3ecf8998298f500197b9e196e98/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465267468656d653d6461726b266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;theme=dark&amp;legend=top-left">
+   <source media="(prefers-color-scheme: light)" srcset="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+   <img alt="Diagramm zur Entwicklung der Sterne" src="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+ </picture></themed-picture>
+</a>

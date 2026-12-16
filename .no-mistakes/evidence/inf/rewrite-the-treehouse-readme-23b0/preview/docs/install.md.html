@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="file://~/.no-mistakes/evidence/01MA02EKW5H34T8EHN5ZMEKY6P/github-render/markdown.css"><style>body{background:#fff}.markdown-body{box-sizing:border-box;min-width:200px;max-width:980px;margin:32px auto;padding:32px;border:1px solid #d1d9e0;border-radius:6px}</style><article class="markdown-body"><h1 dir="auto">Alternate installation methods</h1>
+<p dir="auto">For the macOS, Linux, and Windows installers, see <a href="../README.md.html#install">Install</a>.</p>
+<p dir="auto"><strong>Nix</strong></p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">nix run github:kunchenguid/treehouse
+<span class="pl-c"><span class="pl-c">#</span> or pin a specific release tag:</span>
+nix run github:kunchenguid/treehouse/v3.1.2</pre></div>
+<p dir="auto">Install into your Nix profile:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">nix profile add github:kunchenguid/treehouse</pre></div>
+<p dir="auto">Or add to your flake inputs:</p>
+<div class="highlight highlight-source-nix" dir="auto"><pre class="notranslate"><span class="pl-en"><span class="pl-s1">treehouse</span></span> <span class="pl-kos">=</span> <span class="pl-kos">{</span>
+  <span class="pl-c1">url</span> <span class="pl-kos">=</span> <span class="pl-s">"github:kunchenguid/treehouse"</span><span class="pl-kos">;</span>
+  <span class="pl-c1">inputs<span class="pl-kos">.</span>nixpkgs<span class="pl-kos">.</span>follows</span> <span class="pl-kos">=</span> <span class="pl-s">"nixpkgs"</span><span class="pl-kos">;</span>
+<span class="pl-kos">}</span><span class="pl-kos">;</span></pre></div>
+<p dir="auto">The flake exposes <code class="notranslate">#default</code> and <code class="notranslate">#treehouse</code> package outputs, plus <code class="notranslate">apps</code> for <code class="notranslate">nix run</code>.</p>
+<p dir="auto">A Nix install upgrades through Nix: <code class="notranslate">treehouse update</code> refuses to run from the Nix store and the update notice stays silent there.</p>
+<p dir="auto"><strong>Go</strong></p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">go install github.com/kunchenguid/treehouse/v3@latest</pre></div>
+<p dir="auto"><strong>From source</strong></p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">git clone https://github.com/kunchenguid/treehouse.git
+<span class="pl-c1">cd</span> treehouse
+make install</pre></div></article>

@@ -1,0 +1,727 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="file://~/.no-mistakes/evidence/01MA02EKW5H34T8EHN5ZMEKY6P/github-render/markdown.css"><style>body{background:#fff}.markdown-body{box-sizing:border-box;min-width:200px;max-width:980px;margin:32px auto;padding:32px;border:1px solid #d1d9e0;border-radius:6px}</style><article class="markdown-body"><h1 dir="auto">Treehouse reference</h1>
+<h2 dir="auto">How It Works</h2>
+<p dir="auto">Treehouse manages a <strong>pool of git worktrees</strong> per repository, stored under the configured treehouse root.<br>
+The default treehouse root is <code class="notranslate">~/.treehouse/</code>.<br>
+You can instead keep the pool <a href="#in-project-storage">inside the project</a> with <code class="notranslate">--root .</code>, so it lives next to the code and is removed with the project.</p>
+<pre class="notranslate"><code class="notranslate">  treehouse
+      │
+      ▼
+  Find repo root
+      │
+      ▼
+  git fetch origin
+      │
+      ▼
+  ┌──────────────────────────────────────────────────────┐
+  │  Scan pool for a safely reusable worktree            │
+  │  (this clone's, idle, unleased, clean, and HEAD      │
+  │  merged into the exact reset target; skip if safety  │
+  │  or clone ownership is unprovable)                   │
+  └──────────┬───────────────────────────────────────────┘
+             │
+        ┌────┴────┐
+        │  Found? │
+        └────┬────┘
+         yes/ \no
+           /   \
+          ▼     ▼
+   Reset to   Create new worktree
+   latest     (detached HEAD at
+   default    latest default
+   branch     branch)
+              &amp; add to pool
+          \   /
+           \ /
+            ▼
+  Spawn subshell in worktree
+  (agent works here)
+           │
+           ▼
+     exit subshell
+           │
+           ▼
+  Terminate lingering worktree
+  processes and verify none remain
+           │
+           ▼
+  Reset worktree &amp; return to pool
+  (ready for next agent)
+</code></pre>
+<ul dir="auto">
+<li><strong>Detached HEAD by default</strong> — without <code class="notranslate">-b</code> / <code class="notranslate">--branch</code>, worktrees use detached HEAD mode and reset to whichever of the local or remote default branch is further ahead. Pass <code class="notranslate">treehouse get -b &lt;name&gt;</code> to create and check out a new local Git branch at the acquired commit. See <a href="#base-branch">Base branch</a> for base selection and branch-creation details.</li>
+<li><strong>Choosable base branch</strong> — set <code class="notranslate">base_branch</code> in <code class="notranslate">treehouse.toml</code>, or pass <code class="notranslate">treehouse get --base &lt;branch&gt;</code>, to cut worktrees from a branch other than the repository default. Opt-in; unset keeps today's inference. This composes with <code class="notranslate">--branch</code>: the new branch starts at the selected base.</li>
+<li><strong>Unique worktree directory names</strong> — pass <code class="notranslate">treehouse get --unique-leaf</code> (or set <code class="notranslate">unique_leaf</code> in <code class="notranslate">treehouse.toml</code>) to name new slots <code class="notranslate">&lt;repo&gt;-&lt;slot&gt;</code> instead of <code class="notranslate">&lt;repo&gt;</code>, so tooling that derives per-checkout identity from the directory name tells the slots apart. Opt-in; off keeps today's layout, and existing worktrees are never moved.</li>
+<li><strong>Choosable worktree path</strong> — set <code class="notranslate">worktree_path</code> in <code class="notranslate">treehouse.toml</code>, or pass <code class="notranslate">treehouse get --worktree-path '&lt;template&gt;'</code>, to place new worktrees somewhere a tool requires instead of <code class="notranslate">{pool}/{slot}/{repo}</code>. Opt-in, and creation-only: worktrees already in the pool keep their recorded paths. See <a href="#worktree-path">Worktree path</a>.</li>
+<li><strong>Clone-correct reuse</strong> — two local clones of the same remote share one pool, but a worktree is only ever reused by the clone it belongs to, judged by its physical Git common directory (symlinked or, on a case-insensitive filesystem, differently cased paths to one clone count as that clone). Another clone's idle worktree is skipped and left intact; if nothing reusable is left, <code class="notranslate">get</code> creates a new worktree up to <code class="notranslate">max_trees</code> and otherwise fails with a message counting the foreign and unverifiable worktrees. A worktree whose owning clone cannot be proven is never reused, and neither is any worktree when the requesting clone's own identity cannot be proven. Non-colocated jj repositories have no Git common directory, so their worktrees are never reused; <code class="notranslate">get</code> creates a new one each time until <code class="notranslate">max_trees</code> is reached.</li>
+<li><strong>Opt-in APFS sharing</strong> - share identical large tracked files with the main checkout using independent copy-on-write clones. Default off, macOS/APFS and fresh Git slots only; existing slots and ignored output are never swept. See <a href="#apfs-copy-on-write-sharing">APFS copy-on-write sharing</a>.</li>
+<li><strong>No daemon</strong> - all operations are inline CLI commands.<br>
+Pool state is a small on-disk file, written under a lock by each command.</li>
+<li><strong>Interactive shell setup</strong> — when opening a subshell on macOS or Linux, <code class="notranslate">treehouse</code>, <code class="notranslate">treehouse get</code>, and <code class="notranslate">treehouse enter</code> start <code class="notranslate">$SHELL</code> as an interactive login shell when it resolves to <code class="notranslate">bash</code>, <code class="notranslate">fish</code>, or <code class="notranslate">zsh</code>. Other shells, fallback shells, and Windows use their default invocation. A regular executable that is merely named like a supported shell but does not accept <code class="notranslate">-i -l</code> (for example a wrapper script at <code class="notranslate">/opt/tools/bash</code>) is an accepted limitation: the resolved basename is the contract, and PATH-identity probing would reject genuine second installs of the same shell.</li>
+<li><strong>In-use detection</strong> — treehouse scans running processes and short-lived owner reservations to determine which worktrees are in-use. Reservations are persisted only while <code class="notranslate">get</code>, <code class="notranslate">destroy</code>, and <code class="notranslate">prune</code> lifecycle work is running.</li>
+<li><strong>Durable leases</strong> - <code class="notranslate">treehouse get --lease</code> reserves a worktree as a persistent home without keeping a process inside it. Each acquisition gets an immutable random lease identity, and the lease is recorded in treehouse's own state. An ordinary lease keeps the worktree out of later <code class="notranslate">get</code> and <code class="notranslate">prune</code> until you release it with <code class="notranslate">treehouse return</code>. Unlike process-based in-use detection, it survives with zero processes running inside the worktree; recovered leases follow the <a href="#recovering-missing-pool-state">state recovery policy</a>.</li>
+<li><strong>State recovery</strong> - treehouse writes pool state atomically via a temp file and replacement.<br>
+If an existing state file is empty, truncated, or omits an on-disk worktree, treehouse rebuilds the missing entries. See <a href="#recovering-missing-pool-state">Recovering missing pool state</a> for automatic recovery and handling slots that remain quarantined.</li>
+<li><strong>Gitignored file seeding</strong> — commit a <code class="notranslate">.worktreeinclude</code> file for the default selection, or pass <code class="notranslate">get --include-file &lt;path&gt;</code> for a personal manifest. Selected local files are copied from the main checkout on each acquire. See <a href="#seeding-gitignored-files">Seeding gitignored files</a>.</li>
+<li><strong>Dirty detection</strong> - treehouse treats tracked changes and untracked files as dirty, even when repository config hides untracked files from normal <code class="notranslate">git status</code> output.</li>
+<li><strong>Safe pruning</strong> - By default, <code class="notranslate">treehouse prune</code> removes only clean, idle managed worktrees with landed HEAD commits. See <a href="#base-branch">Base branch</a> for the merge rule.<br>
+<code class="notranslate">treehouse prune --all</code> applies the same safety checks across every managed pool under the user-level treehouse root.<br>
+Backing-repository-missing orphans are reported by default; <code class="notranslate">--prune-orphans</code> includes them as unverified prune candidates, and <code class="notranslate">--yes</code> is required before deletion.<br>
+It is a dry run unless you pass <code class="notranslate">--yes</code>.</li>
+<li><strong>Self-healing get</strong> - <code class="notranslate">treehouse get</code> clears stale git worktree bookkeeping for the exact path it is about to create (e.g. left behind by a crashed or forcibly removed worktree), so a prunable registration never wedges the pool with a "missing but already registered worktree" error. Registrations for other paths are never touched, so a live worktree that the caller cannot see (for example under another account's private pool root) is never deregistered.</li>
+</ul>
+<h2 dir="auto">CLI Reference</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Command</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">treehouse</code></td>
+<td>Get a worktree and open a subshell (alias for <code class="notranslate">get</code>)</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse get</code></td>
+<td>Acquire a worktree from the pool</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse get --lease</code></td>
+<td>Durably lease a worktree without a subshell; print its path</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse lease &lt;name&gt;</code></td>
+<td>Durably lease an existing pool worktree in place, without touching its files or git state</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse enter &lt;name&gt;</code></td>
+<td>Open a subshell in an existing worktree by name (the number from <code class="notranslate">status</code>), even if it is in use; pool state is left untouched</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse status</code></td>
+<td>Show pool status (highlights leased and current worktrees)</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse return [path|name]</code></td>
+<td>Release any lease and return a worktree only after verifying foreign processes stopped; the name is the number from <code class="notranslate">status</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse return --all</code></td>
+<td>Return every held worktree in the current repo pool</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse prune</code></td>
+<td>Dry-run removal of stale idle worktrees in the current repo pool</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse prune --all</code></td>
+<td>Dry-run removal of stale idle worktrees across every managed pool</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse destroy &lt;path&gt;</code></td>
+<td>Dry-run removal of one worktree (safe by default; <code class="notranslate">--yes</code> to execute)</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse destroy &lt;pool&gt; --all</code></td>
+<td>Dry-run removal of every disposable worktree in that pool</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse init</code></td>
+<td>Create a default <code class="notranslate">treehouse.toml</code> config file</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse update</code></td>
+<td>Update treehouse to the latest version</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h3 dir="auto">Flags</h3>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Command</th>
+<th>Flag</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--lease</code></td>
+<td>Durably lease the worktree without opening a subshell; print only its path to stdout</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--lease-holder</code></td>
+<td>Optional label recorded as the lease holder (defaults to <code class="notranslate">$TREEHOUSE_LEASE_HOLDER</code>)</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--json</code></td>
+<td>Print <code class="notranslate">path</code>, <code class="notranslate">lease_id</code>, <code class="notranslate">lease_holder</code>, <code class="notranslate">leased_at</code>, and <code class="notranslate">base_branch</code> as JSON (requires <code class="notranslate">--lease</code>)</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">-b</code>, <code class="notranslate">--branch</code></td>
+<td>Create and check out a new Git branch at the acquired commit; fails if it already exists or its name is invalid</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--base</code></td>
+<td>Branch to cut this worktree from, overriding <code class="notranslate">base_branch</code> in config</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--include-file</code></td>
+<td>Replace committed <code class="notranslate">.worktreeinclude</code> for this acquisition with the supplied manifest</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--unique-leaf</code></td>
+<td>Name a newly created worktree directory <code class="notranslate">&lt;repo&gt;-&lt;slot&gt;</code> instead of <code class="notranslate">&lt;repo&gt;</code>, overriding <code class="notranslate">unique_leaf</code> in config</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--worktree-path</code></td>
+<td>Template for a newly created worktree's directory, overriding <code class="notranslate">worktree_path</code> in config</td>
+</tr>
+<tr>
+<td><code class="notranslate">get</code></td>
+<td><code class="notranslate">--apfs-sharing</code></td>
+<td><code class="notranslate">fresh</code> opts in to tracked-file sharing for new Git slots on macOS/APFS; <code class="notranslate">off</code> opts out (default)</td>
+</tr>
+<tr>
+<td><code class="notranslate">lease</code></td>
+<td><code class="notranslate">--lease-holder</code></td>
+<td>Optional label recorded as the lease holder (defaults to <code class="notranslate">$TREEHOUSE_LEASE_HOLDER</code>)</td>
+</tr>
+<tr>
+<td><code class="notranslate">lease</code></td>
+<td><code class="notranslate">--json</code></td>
+<td>Print <code class="notranslate">path</code>, <code class="notranslate">lease_id</code>, <code class="notranslate">lease_holder</code>, <code class="notranslate">leased_at</code>, and <code class="notranslate">base_branch</code> as JSON (<code class="notranslate">base_branch</code> is best-effort: empty when the slot records no explicit base and its own worktree cannot resolve a default)</td>
+</tr>
+<tr>
+<td><code class="notranslate">enter</code></td>
+<td><code class="notranslate">--print-path</code></td>
+<td>Print only the worktree's absolute path to stdout instead of opening a subshell (for <code class="notranslate">cd "$(treehouse enter --print-path 1)"</code>)</td>
+</tr>
+<tr>
+<td><code class="notranslate">status</code></td>
+<td><code class="notranslate">--json</code></td>
+<td>Print worktree status and lease metadata as JSON</td>
+</tr>
+<tr>
+<td><code class="notranslate">return</code></td>
+<td><code class="notranslate">--force</code></td>
+<td>Clean, reset, and return without prompting</td>
+</tr>
+<tr>
+<td><code class="notranslate">return</code></td>
+<td><code class="notranslate">--all</code></td>
+<td>Return held worktrees in this repository's pool; skip available, damaged, and quarantined slots, a <code class="notranslate">you're here</code> slot nobody else holds, and a <code class="notranslate">locked</code> slot whose <code class="notranslate">HEAD.lock</code> is not Treehouse-owned</td>
+</tr>
+<tr>
+<td><code class="notranslate">return</code></td>
+<td><code class="notranslate">--if-lease-id</code></td>
+<td>Return only if the current lease has the expected per-acquisition identity</td>
+</tr>
+<tr>
+<td><code class="notranslate">return</code></td>
+<td><code class="notranslate">--if-lease-holder</code></td>
+<td>Return only if the current lease has the expected holder</td>
+</tr>
+<tr>
+<td><code class="notranslate">return</code></td>
+<td><code class="notranslate">--if-clean</code></td>
+<td>Return only if no live process, uncommitted or changed seeded file, or unpushed commit would be lost; otherwise exit <code class="notranslate">4</code> and print the blocker. Git worktrees only: jj workspaces are refused with <code class="notranslate">unsupported</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">prune</code></td>
+<td><code class="notranslate">--yes</code></td>
+<td>Delete listed prune candidates instead of doing a dry run</td>
+</tr>
+<tr>
+<td><code class="notranslate">prune</code></td>
+<td><code class="notranslate">--all</code></td>
+<td>Sweep every managed pool under the user-level treehouse root</td>
+</tr>
+<tr>
+<td><code class="notranslate">prune</code></td>
+<td><code class="notranslate">--global</code></td>
+<td>Alias for <code class="notranslate">--all</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">prune</code></td>
+<td><code class="notranslate">--prune-orphans</code></td>
+<td>Include backing-repository-missing orphans in prune candidates</td>
+</tr>
+<tr>
+<td><code class="notranslate">prune</code></td>
+<td><code class="notranslate">--verbose</code>, <code class="notranslate">-v</code></td>
+<td>Show detailed skip diagnostics</td>
+</tr>
+<tr>
+<td><code class="notranslate">destroy</code></td>
+<td><code class="notranslate">--all</code></td>
+<td>Remove all worktrees in the named pool (requires a pool path)</td>
+</tr>
+<tr>
+<td><code class="notranslate">destroy</code></td>
+<td><code class="notranslate">--yes</code></td>
+<td>Execute the removal instead of doing a dry run</td>
+</tr>
+<tr>
+<td><code class="notranslate">destroy</code></td>
+<td><code class="notranslate">--include-unlanded</code></td>
+<td>Also remove dirty, unmerged, or unverified worktrees (irreversible data loss)</td>
+</tr>
+<tr>
+<td><code class="notranslate">destroy</code></td>
+<td><code class="notranslate">--include-in-use</code></td>
+<td>Also remove worktrees with a running process or owner reservation (processes are terminated cleanly first)</td>
+</tr>
+<tr>
+<td><code class="notranslate">destroy</code></td>
+<td><code class="notranslate">--include-leased</code></td>
+<td>Also remove a leased worktree; only when the exact path is named, never via <code class="notranslate">--all</code></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h3 dir="auto">APFS copy-on-write sharing</h3>
+<p dir="auto">Git worktrees already share Git's object database, but checked-out file data can still occupy separate blocks. On macOS/APFS, Treehouse can replace identical tracked files with independent copy-on-write clones of the same path in the owning main checkout. Editing either file does not change the other; deleting the source does not invalidate the clone. These are <strong>not hardlinks</strong>.</p>
+<p dir="auto">Opt in for one acquisition:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --lease --apfs-sharing fresh</pre></div>
+<p dir="auto">Or set <code class="notranslate">apfs_sharing = "fresh"</code> in <code class="notranslate">treehouse.toml</code> or <code class="notranslate">~/.config/treehouse/config.toml</code>. Precedence is <code class="notranslate">--apfs-sharing</code> &gt; <code class="notranslate">TREEHOUSE_APFS_SHARING</code> &gt; repo/user config &gt; <code class="notranslate">off</code>. The only values are <code class="notranslate">off</code> and <code class="notranslate">fresh</code>; invalid values fail before allocation. Override a configured opt-in with <code class="notranslate">--apfs-sharing off</code> or <code class="notranslate">TREEHOUSE_APFS_SHARING=off</code>.</p>
+<p dir="auto"><strong>Fresh Git slots only.</strong> The pass runs after normal checkout, seeding and optional branch creation, before the slot is marked acquired, Treehouse's <code class="notranslate">post_create</code> hooks run, or its path is published. Reused slots, <code class="notranslate">return</code>, existing worktrees, and jj workspaces are never swept. Only tracked regular files at least <strong>64 KiB</strong> are candidates. It does not copy or share ignored <code class="notranslate">node_modules</code>, build directories, caches, Git metadata, or seeded files. Different source bytes are left alone; different branches are fine. Files rewritten by later builds or resets may lose sharing.</p>
+<p dir="auto"><strong>Exclusive destination ownership is required.</strong> Do not enable this when another editor, build, Git operation, or external watcher can write into the destination during setup. Pool leases and final stat checks are not filesystem writer locks. Treehouse conservatively skips sharing when Git <code class="notranslate">post-checkout</code>/<code class="notranslate">reference-transaction</code> hooks, custom fsmonitor hooks, or checkout filter attributes could already have started a writer. This also skips LFS-filtered checkouts. Treehouse's own hooks still run afterward as usual. The pass does not write source file content or metadata, though reading may update source access times.</p>
+<p dir="auto">The native implementation hashes the original destination and source, clones into destination-local staging, verifies the staged bytes, restores destination permissions/timestamps/xattrs and verifies them along with owner/group, hashes again, and atomically replaces the destination. Inode and ctime change; creation time is not preserved. Symlinked paths, ACLs, hardlinks, special mode/flag bits, sparse/compressed representations, different owners, and unsupported metadata are skipped. Other operating systems, non-APFS filesystems and cross-volume pairs keep ordinary copies, with the reason on stderr. No Python helper or daemon is required.</p>
+<p dir="auto">Diagnostics stay on <strong>stderr</strong>, including for <code class="notranslate">get --lease --json</code>; stdout retains its path/lease contract. <code class="notranslate">logical_bytes</code> is the payload cloned. <code class="notranslate">private_data_reduced_bytes</code> is a separate before/after APFS allocation measurement, <strong>not</strong> an immediate increase in volume free space: snapshots, shared extents and filesystem metadata matter. The initial checkout still needs its full allocation, and later writes need free space for private blocks. The pass adds synchronous hashing/metadata work while the pool is locked; opt-in does not guarantee a speedup.</p>
+<p dir="auto">A safe per-file clone, metadata or ENOSPC failure leaves the original in place and reports a skip/error. Detected destination/status/index/HEAD changes, cancellation, or incomplete staging cleanup fail acquisition and retain the provisional lease as quarantine, without publishing a path. Inspect the slot before returning or destroying it. SIGINT/SIGTERM unwind staging; SIGKILL can leave <code class="notranslate">.treehouse-sharing-*</code> directories, but the unpublished slot remains leased. Do not treat such a slot as ready for use or delete similarly named files in other worktrees.</p>
+<h4 dir="auto">Measured benefit</h4>
+<p dir="auto">The pre-implementation scout measured real APFS private data on an arm64 Mac running macOS 26.6.2, using the <a href="https://gist.github.com/philippb/ad3d81d33fe4e752fd014cf16ee5ae56">reference algorithm</a> on two independently created Git worktrees per public repository:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Public corpus</th>
+<th align="right">Pre-pass tracked private data</th>
+<th align="right">Private data removed per worktree</th>
+<th align="right">Reduction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/godotengine/godot-demo-projects/tree/15d4fcd70a429dfd455d6fce9d0cd004abd07373">Godot demo projects</a></td>
+<td align="right">324.57 MB</td>
+<td align="right">301.39 MB</td>
+<td align="right"><strong>92.86%</strong></td>
+</tr>
+<tr>
+<td><a href="https://github.com/google/fonts/tree/23e54b51ddffbc7713c583748e3bd86f62b1fa4a">Google Fonts</a></td>
+<td align="right">3,059.27 MB</td>
+<td align="right">2,919.83 MB</td>
+<td align="right"><strong>95.44%</strong></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p dir="auto">MB are decimal. The denominator includes <strong>all tracked regular-file private data</strong>, not just candidates; shared Git administration and inode/directory metadata are excluded. These fresh worktrees had no build/dependency output, so their whole-worktree regular-file denominators were the same. Benefits can be much smaller as a fraction of a populated worktree: another measured corpus fell from <strong>87.97% of tracked data to 6.78% of whole regular-file data</strong> when its installed dependencies and build output were included. Multiply per-worktree savings by your retained slot count, but account for branch differences, writes and existing sharing.</p>
+<p dir="auto">The reference pass added 7.95-8.55 seconds for Godot and 96.58-98.92 seconds for Fonts. A single native-metadata prototype trial reduced these to 2.28 and 19.18 seconds. Those are <strong>scout prototype timings, not benchmarks or promises for the shipped Go implementation</strong>; cold caches, metadata and workload shape matter. Default-on behavior and automatic ignored-file sharing are intentionally out of scope.</p>
+<h3 dir="auto">Seeding gitignored files</h3>
+<p dir="auto">Commit a <code class="notranslate">.worktreeinclude</code> file to seed selected gitignored files from the main checkout into each acquired Git worktree or jj workspace. This is useful for local configuration or generated files that every worktree needs but Git should not track. By default, only the committed file at the worktree's HEAD is used; a dirty or untracked <code class="notranslate">.worktreeinclude</code> in the main checkout is ignored, and a missing committed file is a no-op.</p>
+<p dir="auto">Manifests use <code class="notranslate">.gitignore</code> pattern syntax. A file must be ignored by the repository and selected by the manifest; tracked files and unignored untracked files are never copied. Use <code class="notranslate">!</code> to exclude a broader match:</p>
+<div class="highlight highlight-source-gitignore" dir="auto"><pre class="notranslate"><span class="pl-e">.env</span><span class="pl-k">*</span>
+<span class="pl-k">!</span><span class="pl-e">.env.local</span>
+<span class="pl-e">local-config</span>/</pre></div>
+<p dir="auto">For a personal selection that does not need to be committed, pass an explicit manifest:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --include-file ./personal.include
+treehouse get --lease --include-file ./personal.include</pre></div>
+<p dir="auto">The supplied manifest <strong>replaces</strong>, rather than extends, committed <code class="notranslate">.worktreeinclude</code> for this acquisition, on both new and reused slots. The manifest may be tracked, untracked, or ignored. Relative manifest paths resolve from your current directory; patterns inside the file always select files relative to the main checkout root, not the manifest's directory. There is no config setting or environment variable for this override.</p>
+<p dir="auto">Treehouse reads the supplied file once before acquisition. A missing or unreadable file is an error before any slot is created or reset, with no fallback to the committed manifest. An empty file seeds nothing. Later acquisitions without the flag use the committed default again. Return and reuse remove previously seeded files using Treehouse's recorded inventory, even if the local manifest has changed or been deleted.</p>
+<p dir="auto">Treehouse refreshes selected files whenever it creates or reuses a worktree. On Unix-like systems, it preserves regular-file permissions, including executable bits. A source symlink becomes a regular file containing the symlink target text; Treehouse never follows it or creates a destination symlink. Rooted filesystem operations prevent selected paths and existing destination symlinks from escaping either checkout.</p>
+<p dir="auto">If seeding fails, acquisition fails too. A newly created worktree is removed; if cleanup fails, or if a reused worktree was only partly refreshed, Treehouse records it as leased and quarantined so a later <code class="notranslate">get</code> cannot hand it out silently. Inspect it with <code class="notranslate">treehouse status</code>. If status reports <code class="notranslate">damaged</code>, inspect and repair its VCS marker before reuse. Other recovered entries have an unknown seeded-file inventory. <a href="#recovering-missing-pool-state">Recovering missing pool state</a> describes named return and its retained ignored files; <a href="#destroying-worktrees">Destroying worktrees</a> gives the removal restrictions. Other quarantined worktrees can be returned after they are safe to reuse.</p>
+<h3 dir="auto">Leasing a worktree (no subshell)</h3>
+<p dir="auto"><code class="notranslate">treehouse get</code> normally opens an interactive subshell whose lifetime is the hold: when the shell exits, the worktree returns to the pool.<br>
+That is awkward for callers that need a worktree to persist as a permanent home with no long-lived process inside it.</p>
+<p dir="auto"><code class="notranslate">treehouse get --lease</code> is the non-interactive, durable alternative:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">path=<span class="pl-s"><span class="pl-pds">$(</span>treehouse get --lease<span class="pl-pds">)</span></span>
+<span class="pl-c"><span class="pl-c">#</span> $path is the leased worktree's absolute path; all banners went to stderr.</span></pre></div>
+<p dir="auto">It acquires a worktree exactly like <code class="notranslate">get</code>, but instead of opening a subshell it marks the worktree <strong>leased</strong> in treehouse's persistent state. By default it prints only the worktree's absolute path to stdout; <code class="notranslate">--json</code> prints the lease allocation instead. Every human-facing message goes to stderr, so either output mode stays clean.</p>
+<p dir="auto">An ordinary lease keeps a worktree out of later <code class="notranslate">get</code> and <code class="notranslate">prune</code>, regardless of whether any process runs inside it, until the lease is explicitly released. Recovered leases have a separate, conservative automatic release path described in <a href="#recovering-missing-pool-state">Recovering missing pool state</a>.<br>
+A bulk <code class="notranslate">treehouse destroy &lt;pool&gt; --all</code> never removes it either. Once its removal checks pass, removal requires naming its exact path with <code class="notranslate">--include-leased</code> and any other required flags. Invalid markers still block removal. See <a href="#destroying-worktrees">Destroying worktrees</a>.</p>
+<p dir="auto">Pass <code class="notranslate">--lease-holder &lt;label&gt;</code> (or set <code class="notranslate">$TREEHOUSE_LEASE_HOLDER</code>) to record who holds the lease; <code class="notranslate">treehouse status</code> then shows it next to the <code class="notranslate">leased</code> state.</p>
+<p dir="auto"><code class="notranslate">get --lease</code> can only protect a worktree it acquires itself. To give a worktree that already exists - a long-lived home acquired with plain <code class="notranslate">get</code>, or any registered slot that predates leases - the same protection after the fact, lease it in place:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse lease 3 --lease-holder secondmate-home</pre></div>
+<p dir="auto"><code class="notranslate">lease</code> is state-only: it never resets, fetches, cleans, or checks out the worktree, so it is safe on a slot holding live work. It refuses when the name is unknown, when the registered worktree's directory no longer exists, when the slot is being destroyed, or when it is already leased (naming the holder). Leasing a worktree whose <code class="notranslate">treehouse get</code> shell is still running is safe: when that shell exits, <code class="notranslate">get</code> sees the slot is no longer its own and leaves it untouched. <code class="notranslate">treehouse return &lt;path&gt;</code> releases an in-place lease exactly like an acquired one.</p>
+<p dir="auto">Every acquisition receives a new random <code class="notranslate">lease_id</code>, including reacquiring the same path with the same holder. Automation can request a stable machine-readable allocation:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --lease --lease-holder automation-A --json
+<span class="pl-c"><span class="pl-c">#</span> {"path":"...","lease_id":"...","lease_holder":"automation-A","leased_at":"...","base_branch":"main"}</span></pre></div>
+<p dir="auto">Callers that already fetched the required refs can avoid another network operation with <code class="notranslate">--no-fetch</code>:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">git fetch origin main refs/pull/123/head
+treehouse get --lease --no-fetch --json</pre></div>
+<p dir="auto">With <code class="notranslate">--no-fetch</code>, Treehouse resets or creates the worktree from existing local refs and never contacts <code class="notranslate">origin</code>. The caller is responsible for ensuring those refs and objects are current.</p>
+<p dir="auto"><code class="notranslate">treehouse status --json</code> returns an array with <code class="notranslate">name</code>, <code class="notranslate">path</code>, <code class="notranslate">status</code>, <code class="notranslate">branch</code>, <code class="notranslate">detached</code>, <code class="notranslate">branch_error</code>, <code class="notranslate">lock_error</code>, <code class="notranslate">recovery_reason</code>, <code class="notranslate">recovery_backup</code>, <code class="notranslate">flavor</code>, <code class="notranslate">lease_id</code>, <code class="notranslate">lease_holder</code>, <code class="notranslate">leased_at</code>, and <code class="notranslate">processes</code>. <code class="notranslate">recovery_reason</code> is set when an unsafe recovered lease remains quarantined. <code class="notranslate">recovery_backup</code> is the slot's recovery backup folder, set while that folder holds anything. <code class="notranslate">branch</code> names the checked-out branch of a git slot on a branch; it is empty for a detached HEAD, a jj slot, and a markerless (damaged) slot. <code class="notranslate">detached</code> is <code class="notranslate">true</code> only for a git slot on a detached HEAD (the state <code class="notranslate">treehouse get</code> leaves by default) and is omitted when false; <code class="notranslate">branch_error</code> is set when a slot's branch could not be read, so a read failure is never mistaken for a detached HEAD or an empty branch. <code class="notranslate">processes</code> is what <code class="notranslate">treehouse return</code> would terminate in that worktree, not every process whose working directory is inside it: the calling process and its ancestors are excluded, so running <code class="notranslate">status</code> from inside a pooled worktree reports what is resident in the slot instead of the shell you typed the command into. When the process table itself cannot be read, <code class="notranslate">status</code> is <code class="notranslate">unverified</code> and <code class="notranslate">processes</code> is empty: whether anything is running there is unknown, so the slot is not reported <code class="notranslate">available</code>, <code class="notranslate">dirty</code>, or <code class="notranslate">in-use</code>, and the error is printed as a warning on stderr. A lease, an owner reservation, or the slot you are standing in is still reported as such, because those facts do not depend on the scan. An invalid marker overrides those classifications as <code class="notranslate">damaged</code>. <code class="notranslate">flavor</code> is the backend the worktree's own marker identifies (<code class="notranslate">"git"</code> or <code class="notranslate">"jj"</code>) and is omitted when the marker is missing or cannot be verified. Non-leased entries use empty lease strings and a <code class="notranslate">null</code> timestamp. State files written before lease identities remain readable; their existing leases have an empty <code class="notranslate">lease_id</code> until released and acquired again.</p>
+<p dir="auto">Release a lease with <code class="notranslate">treehouse return &lt;path&gt;</code>, which terminates lingering processes and verifies that no foreign process remains before it resets the worktree, clears the lease, and returns the worktree to the pool.<br>
+If process termination or that verification fails, the command exits nonzero and leaves the worktree and lease in place instead of recycling a slot that may still be in use.<br>
+A non-interactive dirty return aborts without cleaning: prune will not reclaim that slot. Retry by pasting the printed <code class="notranslate">treehouse return --force &lt;quoted-path&gt;</code> hint (shell-quoted so copy-paste does not expand metacharacters). <code class="notranslate">--force</code> with no path only works from inside a repository.<br>
+When you pass an explicit path, <code class="notranslate">treehouse return</code> can run from outside the repository because it resolves the managed pool from that worktree path.</p>
+<h4 dir="auto">Naming the worktree</h4>
+<p dir="auto"><code class="notranslate">treehouse return</code> accepts the same worktree <strong>name</strong> <code class="notranslate">treehouse status</code> prints in its first column, and <code class="notranslate">treehouse lease</code> and <code class="notranslate">treehouse enter</code> already take - so what you read off <code class="notranslate">status</code> can be returned without transcribing a path:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse status
+<span class="pl-c"><span class="pl-c">#</span> 1     leased       ~/.treehouse/myrepo-a1b2c3/1/myrepo  (held by agent-a)</span>
+<span class="pl-c"><span class="pl-c">#</span> 3     available    ~/.treehouse/myrepo-a1b2c3/3/myrepo</span>
+treehouse <span class="pl-k">return</span> 1</pre></div>
+<p dir="auto">A name is the slot's own identity and belongs to it for its whole lifetime; it is not a position in the listing, so it does not move when another slot is created or destroyed. Because a name means nothing outside the pool that issued it, it is resolved against the pool of the repository you are standing in - unlike a path, which finds its own pool and works from anywhere.</p>
+<p dir="auto">An argument is read as a path first and only then as a name, so every argument that resolves today keeps resolving to exactly the same worktree. An argument holding a path separator is a path and only a path: its failure keeps reporting the path diagnosis rather than a misleading "no worktree named".</p>
+<p dir="auto">Paths through a symlinked pool root and its physical location identify the same registered worktree. <code class="notranslate">return</code> and single-worktree <code class="notranslate">destroy</code> accept either spelling, while <code class="notranslate">status</code> keeps the path recorded in pool state. Changing only the root spelling does not create a second state entry or replace the existing lease. A state file written by an earlier release can record one worktree under both spellings; treehouse merges those entries each time it reads pool state. The most protective entry stays (a running <code class="notranslate">destroy</code>, then an ordinary lease, a recovered lease, a running <code class="notranslate">get</code>, and finally the oldest entry), along with every other entry that has a holder of its own (an ordinary lease, or a running <code class="notranslate">get</code> or <code class="notranslate">destroy</code>), so each session's <code class="notranslate">return</code> still clears only its own. The quarantine of an interrupted or failed acquisition counts as an ordinary lease here: it stays until it is returned by name. The remaining copies are dropped.</p>
+<h4 dir="auto">Returning everything at once</h4>
+<p dir="auto"><code class="notranslate">treehouse return --all</code> returns every <strong>held</strong> worktree in the current repository's pool:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse <span class="pl-k">return</span> --all
+<span class="pl-c"><span class="pl-c">#</span> 🌳 Returning 1 (leased) at ~/.treehouse/myrepo-a1b2c3/1/myrepo</span>
+<span class="pl-c"><span class="pl-c">#</span> 🌳 Returning 2 (in-use) at ~/.treehouse/myrepo-a1b2c3/2/myrepo</span>
+<span class="pl-c"><span class="pl-c">#</span> 🌳 Returned 2 of 2 held worktree(s); 0 skipped; 1 not held.</span></pre></div>
+<p dir="auto">Held means somebody has the slot or it needs recovery: <code class="notranslate">leased</code>, <code class="notranslate">in-use</code>, <code class="notranslate">dirty</code>, <code class="notranslate">unverified</code>, <code class="notranslate">locked</code> with a Treehouse-owned <code class="notranslate">HEAD.lock</code>, and <code class="notranslate">you're here</code> when the slot is any of those underneath. Four kinds of slot are left alone. An <code class="notranslate">available</code> slot has nothing to return. A <code class="notranslate">damaged</code> slot's marker is missing, unreadable, or invalid, so neither the detach nor the reset a return performs can be judged safe. See <a href="#destroying-worktrees">Destroying worktrees</a> for removal restrictions. And a slot reported <code class="notranslate">you're here</code> that is otherwise parked, clean and quiet is held by nobody: your own shell standing in it is the only reason <code class="notranslate">status</code> does not call it available, and <code class="notranslate">treehouse enter</code> is documented to leave pool state untouched, so <code class="notranslate">--all</code> must not reset it either. Last, an idle <code class="notranslate">locked</code> slot whose <code class="notranslate">HEAD.lock</code> is anonymous needs manual inspection, so <code class="notranslate">--all</code> skips it.</p>
+<p dir="auto">Naming an available slot or the slot you are standing in explicitly still returns it. A named return can clear a missing-marker slot's reservation without resetting files, but it does not repair the marker or make the slot reusable. Inspect and repair invalid markers before reuse or removal.</p>
+<p dir="auto">This target set is deliberately wider than the other bulk verbs. <code class="notranslate">prune</code> never touches a leased slot, and <code class="notranslate">destroy</code> removes one only when its exact path is named with <code class="notranslate">--include-leased</code>; <code class="notranslate">--all</code> clears leased and in-use slots. Those verbs delete a worktree, while a return keeps it in the pool, and reclaiming a whole pool whose agents are gone is what the verb is for. Terminate the agents first if they are still working.</p>
+<p dir="auto">Two outcomes are reported as <strong>skipped</strong>, count against neither the returns nor the failures, and leave the slot exactly as it was:</p>
+<ul dir="auto">
+<li><strong>No longer the acquisition the listing saw.</strong> <code class="notranslate">--all</code> lists the pool once and then works through it, so an earlier confirmation can hold the run open while a later slot changes state. Each release is pinned to the lease the listing saw: a slot that was leased is refused unless that same lease is still on it - whether it was handed to someone else or simply returned in the meantime - and a slot that was not leased is refused if it has been leased since. The report says only that the slot is no longer the acquisition the run listed, because the lease identity is all that was compared. That is also the whole guarantee: a slot handed to another plain <code class="notranslate">treehouse get</code> carries no lease to compare, so it is returned like any other in-use slot, which is what <code class="notranslate">--all</code> does to in-use slots by design.</li>
+<li><strong>Still quarantined.</strong> <code class="notranslate">--all</code> skips recovered entries that the automatic safety check cannot free, and incomplete acquisitions. It checks again under the state lock at each release, before the dirty confirmation. See <a href="#recovering-missing-pool-state">Recovering missing pool state</a> for inspection and named-return instructions.</li>
+</ul>
+<p dir="auto">Each worktree is returned exactly as naming it would be, including the confirmation before uncommitted changes are discarded. Declining one - or failing to return one - never stops the worktrees after it, and the summary names every slot that was left behind. <code class="notranslate">--all</code> takes no path or name, and cannot be combined with <code class="notranslate">--if-lease-id</code> or <code class="notranslate">--if-lease-holder</code>, which identify a single acquisition.</p>
+<p dir="auto"><code class="notranslate">treehouse return</code> exits 0 only when the worktree was actually returned:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">0</code></td>
+<td>The worktree was returned and any lease on it was released</td>
+</tr>
+<tr>
+<td><code class="notranslate">1</code></td>
+<td>The return failed: unmet lease conditions, process termination, or reset</td>
+</tr>
+<tr>
+<td><code class="notranslate">3</code></td>
+<td>The worktree was not returned, and is exactly as it was found: it has uncommitted changes and cleaning was declined, or the confirmation could not be answered</td>
+</tr>
+<tr>
+<td><code class="notranslate">4</code></td>
+<td><code class="notranslate">--if-clean</code> only: the worktree was not returned, and it and its lease are exactly as they were found, because returning it would lose work or interrupt a process, or because it is a jj workspace (<code class="notranslate">unsupported</code>); stdout names the blocker</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p dir="auto"><code class="notranslate">--all</code> reports the same statuses for the whole run: <code class="notranslate">0</code> when every held worktree was returned or skipped, <code class="notranslate">3</code> when the only thing that stopped a return was an abort, and <code class="notranslate">1</code> when any worktree failed. A skip is never a failure: nothing went wrong, so a retry would only report it again. A run in which every held slot was skipped still exits <code class="notranslate">0</code> and leaves the pool exactly as it was - nothing it set out to return was still there to return. A failure outranks an abort because the two need opposite responses - retry one, clean or <code class="notranslate">--force</code> the other.</p>
+<p dir="auto"><code class="notranslate">treehouse get</code> uses the same exit <code class="notranslate">3</code> when its subshell exits and leaves the worktree dirty, because it leaks the slot the same way: the worktree stays dirty, so a later <code class="notranslate">get</code> skips it and <code class="notranslate">prune</code> will not reclaim it. Exiting a <code class="notranslate">get</code> subshell while another session holds a durable lease on that slot is not this case and still exits 0, because a leased slot was never that session's to return.</p>
+<p dir="auto">Exit <code class="notranslate">3</code> is separate from <code class="notranslate">1</code> because the two need different handling. A failure is worth retrying; an unreturned dirty worktree stays unreturned until someone cleans it or passes <code class="notranslate">--force</code>, so a caller that retries on it will loop.</p>
+<p dir="auto">For retry-safe automation, condition the return on the identity from allocation or status:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse <span class="pl-k">return</span> --force \
+  --if-lease-id <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$lease_id</span><span class="pl-pds">"</span></span> \
+  --if-lease-holder <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$lease_holder</span><span class="pl-pds">"</span></span> \
+  <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span></pre></div>
+<p dir="auto">Treehouse compares supplied conditions while holding the pool state lock. A missing lease or mismatch exits nonzero before process termination, worktree reset, or state clearing. The same lock fences a matching return through the final clear, so the identity succeeds once and cannot release a later acquisition of the same path. <code class="notranslate">--if-lease-holder</code> is optional; use <code class="notranslate">--if-lease-id</code> for ABA protection when a holder may be reused.</p>
+<p dir="auto">For backward compatibility, <code class="notranslate">treehouse return &lt;path&gt;</code> without either condition keeps its original unconditional path-only behavior. Existing path-only scripts and <code class="notranslate">treehouse get --lease</code> stdout are unchanged.</p>
+<p dir="auto">A caller that must never discard work can add <code class="notranslate">--if-clean</code>:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">blocker=<span class="pl-s"><span class="pl-pds">$(</span>treehouse <span class="pl-k">return</span> --if-lease-id <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$lease_id</span><span class="pl-pds">"</span></span> --if-clean <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span><span class="pl-pds">)</span></span></pre></div>
+<p dir="auto">The return then refuses unless the worktree has no live process (the set <code class="notranslate">status</code> lists), no uncommitted changes (untracked files included, and tracked edits hidden by skip-worktree, assume-unchanged, or a submodule's ignore setting), no seeded file (see <a href="#seeding-gitignored-files">Seeding gitignored files</a>) that differs from the file it was copied from or whose source is gone, and no commit that neither a remote-tracking ref nor the base branch it would be parked on contains. <code class="notranslate">--if-clean</code> supports Git worktrees only; jj workspaces are refused with <code class="notranslate">unsupported</code> (exit 4), unchanged. Treehouse records <code class="notranslate">HEAD</code> first and judges every check against that commit, after any lease condition matched and under the same pool lock as the reset, so a commit that lands after the caller's own checks is still seen. It changes nothing until every check has passed: it never prompts, never terminates processes, and never runs a checkout or its hooks. The reset then checks everything again immediately before it removes anything, and refuses if <code class="notranslate">HEAD</code> has moved. A process can still start in the final instant after the process check; that race cannot be fenced. For other refusals, the worktree, its checkout, and its lease are left exactly as found. Refusals exit <code class="notranslate">4</code>, and stdout is one word: <code class="notranslate">processes</code>, <code class="notranslate">dirty</code>, <code class="notranslate">unpushed</code>, or <code class="notranslate">unsupported</code>. Anything that cannot be verified refuses under the check it belongs to. <code class="notranslate">--if-clean</code> cannot be combined with <code class="notranslate">--force</code> or <code class="notranslate">--all</code>.</p>
+<h3 dir="auto">Recovering interrupted Git resets</h3>
+<p dir="auto">A killed <code class="notranslate">get</code> or <code class="notranslate">return</code> can leave <code class="notranslate">HEAD.lock</code> in a Git worktree's metadata directory. <code class="notranslate">status</code> reports an otherwise idle slot as <code class="notranslate">locked</code> and includes the lock diagnostic as <code class="notranslate">lock_error</code> in JSON; leased slots keep their lease status and also report the lock.</p>
+<p dir="auto">On Git's files ref storage, Treehouse records ownership of new reset locks with a hard-link witness and holds an OS lock across the reset. A later <code class="notranslate">get</code> or <code class="notranslate">return</code> recovers the lock only when the witness matches, the OS lock can be acquired, and no unprotected worktree process remains. Recovery does not override dirtiness, ancestry, or lease checks. Status reports the lock without removing it.</p>
+<p dir="auto">Anonymous locks, including those left by older Treehouse versions or Git itself, require manual inspection. The diagnostic names the exact lock: confirm that no Git or Treehouse operation owns it before removing it manually, then retry the command. <code class="notranslate">return --force</code> does not bypass this ownership check. It does terminate the processes that block recovery of a Treehouse-owned lock: when a plain <code class="notranslate">return</code> refuses because worktree processes are running, run <code class="notranslate">treehouse return --force &lt;slot&gt;</code>. <code class="notranslate">return --all</code> targets idle slots with a Treehouse-owned lock and skips idle slots with an anonymous lock. Filesystems without hard-link support retain the anonymous lock protocol and require the same manual recovery after an interrupted reset.</p>
+<p dir="auto">Do not remove Treehouse's reset guard or witness files while an operation may be running; they are the ownership proof used for safe recovery.</p>
+<h3 dir="auto">Recovering missing pool state</h3>
+<p dir="auto">Treehouse writes <code class="notranslate">treehouse-state.json</code> atomically, so a crash mid-write should leave the previous state file intact.<br>
+If an existing state file is empty, truncated, or otherwise invalid, commands do not fail just because the JSON cannot be parsed.<br>
+They print a warning and rebuild the pool entries from worktree directories still on disk.<br>
+Commands also restore an on-disk worktree that is missing from an otherwise valid state file.<br>
+Every restored entry is marked <code class="notranslate">leased</code> because treehouse cannot know whether it was idle, in-use, or durably leased.<br>
+Both routes scan the pool directory, so a worktree that <code class="notranslate">worktree_path</code> placed outside it is not rebuilt — see <a href="#worktree-path">Worktree path</a> for how to remove one.</p>
+<p dir="auto">New acquisitions are recorded as <code class="notranslate">quarantined: acquisition state incomplete</code> before checkout starts. An interrupted acquisition keeps that reservation, even when its seeded-file inventory is unknown. It is never freed automatically or by <code class="notranslate">return --all</code>. If status reports <code class="notranslate">damaged</code>, inspect and repair its marker first. Otherwise, inspect the work and return it by name, or follow the <a href="#destroying-worktrees">removal restrictions</a>. Ignored files seeded before the interruption may remain after return because their inventory is unknown.</p>
+<p dir="auto">A linked Git worktree whose registration does not point back to its own <code class="notranslate">.git</code> is reported as damaged and is never read or reset through that registration.<br>
+See <a href="#destroying-worktrees">Destroying worktrees</a> for removal restrictions on damaged slots.</p>
+<p dir="auto">Run <code class="notranslate">treehouse status</code> to inspect recovered entries.<br>
+State from 3.0 or later whose pool-local <code class="notranslate">treehouse-state.key</code> is missing, or whose seed inventory fails to verify, is handled the same way, and so is any state beside an invalid key.<br>
+State from a release before 3.0 is the exception: it never seeded ignored files, so treehouse adopts it as is.<br>
+treehouse 3.0.0 got that wrong and quarantined every entry of pre-3.0 state as recovered; those entries read like any other recovered entry, because nothing left in the state file can tell a slot that was idle from one that was durably leased.<br>
+Unversioned state is adopted the same way when a still-running 2.x binary rewrites it after 3.0 has already run in the pool, for example when an agent session outlives the upgrade.<br>
+This is a known limitation: such a rewrite drops the record of ignored files that 3.0 seeded from <code class="notranslate">.worktreeinclude</code>, so a later reset of that slot does not remove them and they stay in it when the slot is reused.</p>
+<p dir="auto">Treehouse 3.0.2 automatically frees a recovered Git slot on the next command that examines pool state only when it proves no process is using it, tracked files are unchanged, and HEAD is contained in a remote-tracking ref or the slot's base branch. On Unix, untracked files do not block recovery: treehouse moves them, without deleting them, into that slot's fixed backup folder before freeing the slot. The folder sits beside the pool, in the treehouse root, and is named <code class="notranslate">treehouse-recovered-backup-&lt;pool&gt;-&lt;slot&gt;</code>: slot <code class="notranslate">1</code> of the pool <code class="notranslate">~/.treehouse/myrepo-a1b2c3</code> is backed up to <code class="notranslate">~/.treehouse/treehouse-recovered-backup-myrepo-a1b2c3-1</code>. Treehouse keeps that folder owner-only (<code class="notranslate">0700</code>), tightening an existing folder you own; it refuses to move files into the folder if it belongs to another user, cannot be tightened, or it or a destination folder inside it is a symlink, and keeps the slot leased instead. On Windows, where a new folder inherits its parent's access rules, treehouse never moves untracked files: a recovered slot with untracked files stays leased. Preserve them and return the slot by name, or remove them and let the next pool command recheck it; a recovered slot without untracked files can still be freed automatically. A retry after a failed move reuses the same folder and never overwrites a file already there (a name taken by an earlier attempt gets a numeric suffix such as <code class="notranslate">notes.txt.1</code>). While the folder holds anything, <code class="notranslate">treehouse status</code> shows it next to the slot. Keep and inspect that backup folder; it is never automatically removed.</p>
+<p dir="auto">Recovered jj slots cannot be automatically verified and stay leased until returned by name. Any slot that fails a check stays leased. <code class="notranslate">treehouse status</code> reports the specific reason. Damaged slots require marker inspection and repair before reuse; review the removal restrictions before deleting them. Other recovered slots can be returned by name after their active processes, tracked edits, or unpushed work have been inspected and resolved. <code class="notranslate">treehouse return --all</code> continues to skip slots that remain recovered after the automatic check. For removal, see <a href="#destroying-worktrees">Destroying worktrees</a>; bulk <code class="notranslate">destroy --all</code> and prune leave recovered entries alone.</p>
+<p dir="auto">Recovery cannot reconstruct the inventory of ignored files treehouse seeded into the worktree. Such files are not included in the untracked-file backup and can remain in the slot when it is reused; inspect and preserve any seeded ignored files yourself before returning or reusing a recovered slot. This known limitation is unchanged.</p>
+<h3 dir="auto">Pruning stale worktrees and orphans</h3>
+<p dir="auto"><code class="notranslate">treehouse prune</code> is a dry run by default.<br>
+By default, it lists stale idle managed worktrees that would be deleted and shows the reclaimable disk space.<br>
+Pass <code class="notranslate">treehouse prune --yes</code> to delete those worktrees.</p>
+<p dir="auto">By default, prune only inspects the current repository's pool and must be run inside a repository.<br>
+Pass <code class="notranslate">treehouse prune --all</code> or <code class="notranslate">treehouse prune --global</code> to inspect every managed pool under the user-level treehouse root from any directory.<br>
+Global prune reads the user-level config and hooks.<br>
+Both forms derive each worktree's owning repository from its own version-control metadata, then fetch and check merge safety against that repository, so a pool shared by two clones of the same remote is pruned from either clone.<br>
+Without <code class="notranslate">--prune-orphans</code>, pass <code class="notranslate">treehouse prune --all --yes</code> to delete only the globally safe stale candidates.</p>
+<p dir="auto">Prune ignores worktrees that are currently in use, leased, or reserved by another lifecycle operation.<br>
+It skips idle worktrees that are unsafe to remove and prints the skip reason, such as uncommitted tracked or untracked changes, or an unlanded HEAD commit (see <a href="#base-branch">Base branch</a> for the merge rule).<br>
+Skip output is grouped by reason so large global sweeps stay scannable.<br>
+Before it deregisters or deletes anything, prune also walks each candidate without following symlinks and skips the slot as <code class="notranslate">removal blocked</code> when a directory in it lacks owner write or search permission, belongs to another user, or cannot be inspected (a build tool's read-only output directory, say), naming the path relative to the worktree. The directory the slot is removed from must grant write and search access, which a shared directory such as <code class="notranslate">/tmp</code> does, and is named by absolute path. The dry run reports the same skip, and the slot, its registration and its contents stay untouched. The ownership and permission checks do not apply on Windows or to the superuser.<br>
+When <code class="notranslate">origin</code> exists, prune fetches it and checks the current remote default branch tracking ref first.<br>
+Without <code class="notranslate">origin</code>, prune checks the local default branch ref first.<br>
+If <code class="notranslate">origin</code> cannot be reached, prune reports <code class="notranslate">origin unreachable (cannot verify)</code> and leaves the worktree untouched, even when <code class="notranslate">--prune-orphans</code> is set.<br>
+If a linked worktree points at a missing backing repository, prune reports <code class="notranslate">orphaned (backing repository missing)</code>.<br>
+Plain <code class="notranslate">treehouse prune</code> and <code class="notranslate">treehouse prune --all</code> never delete those orphans.<br>
+Pass <code class="notranslate">--prune-orphans</code> to include true backing-repository-missing orphans in the dry run, then add <code class="notranslate">--yes</code> to delete them.<br>
+Treehouse cannot verify orphan contents after the backing version-control metadata is gone, so each orphan candidate is marked <code class="notranslate">content could not be verified</code>.<br>
+Use <code class="notranslate">--verbose</code> to show the underlying version-control diagnostic details for skipped worktrees.</p>
+<h3 dir="auto">Destroying worktrees</h3>
+<p dir="auto"><code class="notranslate">treehouse destroy</code> is the deliberate tool for removing a worktree even though it still has unlanded work, but it is safe by default and holds itself to the same bar as <code class="notranslate">prune</code>.</p>
+<p dir="auto">Targets are narrow and explicit:</p>
+<ul dir="auto">
+<li><code class="notranslate">treehouse destroy &lt;worktree-path&gt;</code> targets exactly one worktree.</li>
+<li><code class="notranslate">treehouse destroy &lt;pool-path&gt; --all</code> targets worktrees in THAT pool only. The pool path can be the pool directory, a worktree inside it, or the repository (<code class="notranslate">.</code> works from inside a repo).</li>
+</ul>
+<p dir="auto">Like prune, destroy judges and removes each worktree through its own owning repository, so either clone sharing a pool can destroy the other clone's worktrees.</p>
+<p dir="auto">There is no cross-pool or global destroy: <code class="notranslate">--all</code> without a pool path is an error, so a stray command can never reach beyond the pool you named.</p>
+<p dir="auto">Destroy is a dry run by default.<br>
+It prints a risk-revealing preview - one or more status labels (<code class="notranslate">[disposable]</code>, <code class="notranslate">[leased]</code>, <code class="notranslate">[in-use:&lt;pid&gt;]</code>, <code class="notranslate">[unmerged]</code>, <code class="notranslate">[dirty]</code>, <code class="notranslate">[unverified]</code>, <code class="notranslate">[damaged]</code>, or a comma-separated combination such as <code class="notranslate">[leased,dirty]</code>), the path, and the size of each target - and removes nothing.<br>
+Pass <code class="notranslate">--yes</code> to execute.<br>
+It never prints a blind "all worktrees destroyed"; the summary always reports exactly what was destroyed and what was skipped.</p>
+<p dir="auto">A bare <code class="notranslate">treehouse destroy &lt;pool&gt; --all --yes</code> removes only the genuinely disposable set (merged, clean, idle, unleased - the same set <code class="notranslate">prune</code> would take) and SKIPS everything else, reporting the reason and any applicable opt-in flags.<br>
+Each removable risky class is its own opt-in, so removing risky worktrees can never be a reflexive <code class="notranslate">--yes</code>:</p>
+<ul dir="auto">
+<li><code class="notranslate">--include-unlanded</code> also removes worktrees with uncommitted changes, a HEAD not merged into the default branch, or contents treehouse cannot verify, such as a missing backing repository (irreversible data loss).</li>
+<li><code class="notranslate">--include-in-use</code> also removes worktrees with a running process or owner reservation; their processes are terminated cleanly first and their pids are shown in the preview.</li>
+<li><code class="notranslate">--include-leased</code> also removes a leased worktree, but only when you name the exact worktree path. Leased worktrees are NEVER removed by <code class="notranslate">--all</code>; combining <code class="notranslate">--include-leased</code> with <code class="notranslate">--all</code> is rejected.</li>
+</ul>
+<p dir="auto">Destroy refuses a present but invalid marker as <code class="notranslate">[damaged]</code>, even with all <code class="notranslate">--include-*</code> flags. Inspect and repair the marker before retrying. A genuinely absent marker and a proven missing backing repository remain <code class="notranslate">[unverified]</code> and require <code class="notranslate">--include-unlanded</code>, plus any flags for other reported risks.</p>
+<p dir="auto">A single named worktree that is skipped for lack of a flag makes the command exit non-zero, so scripts notice that nothing happened.<br>
+Bulk <code class="notranslate">--all</code> skips are normal and exit zero; inspect the summary to see what remains.</p>
+<h4 dir="auto">Migrating from <code class="notranslate">--force</code></h4>
+<p dir="auto">The old blunt <code class="notranslate">treehouse destroy --force</code> flag has been removed.<br>
+It overrode every protection at once - in-use, unmerged, dirty, and leased - which is what made it dangerous.<br>
+Replace it with the specific <code class="notranslate">--include-*</code> flag(s) for the risk you actually intend to override, plus <code class="notranslate">--yes</code>:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Old</th>
+<th>New</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">treehouse destroy &lt;path&gt; --force</code></td>
+<td><code class="notranslate">treehouse destroy &lt;path&gt; --yes</code> (add <code class="notranslate">--include-unlanded</code> / <code class="notranslate">--include-in-use</code> / <code class="notranslate">--include-leased</code> as needed)</td>
+</tr>
+<tr>
+<td><code class="notranslate">treehouse destroy --all --force</code></td>
+<td><code class="notranslate">treehouse destroy &lt;pool&gt; --all --yes</code> (add <code class="notranslate">--include-unlanded</code> for dirty, unmerged, or unverified targets, and <code class="notranslate">--include-in-use</code> for in-use targets; leased homes are never included)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h2 dir="auto">Configuration</h2>
+<p dir="auto">Create a repo config file with <code class="notranslate">treehouse init</code>, or add one manually:</p>
+<p dir="auto"><strong>Repo-level:</strong> <code class="notranslate">treehouse.toml</code> in the repository root</p>
+<p dir="auto"><strong>User-level:</strong> <code class="notranslate">~/.config/treehouse/config.toml</code></p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate"><span class="pl-c"><span class="pl-c">#</span> Maximum number of worktrees in the pool</span>
+<span class="pl-smi">max_trees</span> = <span class="pl-c1">16</span>
+
+<span class="pl-c"><span class="pl-c">#</span> Optional worktree root directory.</span>
+<span class="pl-c"><span class="pl-c">#</span> Empty uses $HOME/.treehouse.</span>
+<span class="pl-c"><span class="pl-c">#</span> Relative paths are resolved from the repo root for repo-scoped commands.</span>
+<span class="pl-c"><span class="pl-c">#</span> Use "." to keep the pool inside the project (see "In-project storage" below).</span>
+<span class="pl-c"><span class="pl-c">#</span> Use an absolute user-level root for treehouse prune --all.</span>
+<span class="pl-c"><span class="pl-c">#</span> root = "$HOME/worktrees"</span>
+
+<span class="pl-c"><span class="pl-c">#</span> Optional base branch worktrees are cut from.</span>
+<span class="pl-c"><span class="pl-c">#</span> Unset infers it from the repository (see "Base branch" below).</span>
+<span class="pl-c"><span class="pl-c">#</span> base_branch = "develop"</span>
+
+<span class="pl-c"><span class="pl-c">#</span> Optional unique worktree directory names.</span>
+<span class="pl-c"><span class="pl-c">#</span> Names new slots &lt;repo&gt;-&lt;slot&gt; instead of &lt;repo&gt; (see "Unique worktree</span>
+<span class="pl-c"><span class="pl-c">#</span> directory names" below).</span>
+<span class="pl-c"><span class="pl-c">#</span> unique_leaf = true</span>
+<span class="pl-c"><span class="pl-c">#</span> Optional path for newly created worktrees.</span>
+<span class="pl-c"><span class="pl-c">#</span> Unset uses {pool}/{slot}/{repo} (see "Worktree path" below).</span>
+<span class="pl-c"><span class="pl-c">#</span> worktree_path = "{repo_parent}/{repo}-{slot}"</span>
+
+<span class="pl-c"><span class="pl-c">#</span> Optional tracked-file sharing (see "APFS copy-on-write sharing" above).</span>
+<span class="pl-c"><span class="pl-c">#</span> apfs_sharing = "fresh"</span>
+
+<span class="pl-c"><span class="pl-c">#</span> Optional version-control backend. Git is the default everywhere; set "jj"</span>
+<span class="pl-c"><span class="pl-c">#</span> to opt in to the experimental Jujutsu backend</span>
+<span class="pl-c"><span class="pl-c">#</span> (see "Version-control backend" below).</span>
+<span class="pl-c"><span class="pl-c">#</span> vcs = "jj"</span></pre></div>
+<p dir="auto">The repo-level config takes precedence for repo-safe settings.<br>
+<code class="notranslate">treehouse prune --all</code> can run without a repository, so it uses only the user-level config and does not read per-repo <code class="notranslate">treehouse.toml</code> files while sweeping.<br>
+If no config is found, the default pool size is 16.</p>
+<p dir="auto"><code class="notranslate">treehouse status</code> prints a <code class="notranslate">pool  N/MAX worktrees  (max_trees from &lt;source&gt;)</code> line above the table: <code class="notranslate">N</code> counts every slot listed below, <code class="notranslate">MAX</code> is the effective <code class="notranslate">max_trees</code>, and the source is the repo-level <code class="notranslate">treehouse.toml</code>, the user-level <code class="notranslate">config.toml</code>, or the built-in default. There is no flag or environment override for <code class="notranslate">max_trees</code>. At <code class="notranslate">N = MAX</code> the line adds how to raise the limit, naming the config file treehouse already reads (the repo-level file if it exists, else the user-level file, else a new repo-level <code class="notranslate">treehouse.toml</code>), and a <code class="notranslate">treehouse get</code> that cannot reuse a slot fails with the same source and advice after its usual message. <code class="notranslate">status --json</code> is unchanged.</p>
+<h3 dir="auto">Base branch</h3>
+<p dir="auto">By default Treehouse infers the branch worktrees are cut from: <code class="notranslate">origin/HEAD</code>, then the checked-out branch, then <code class="notranslate">init.defaultBranch</code>.<br>
+That inference is invisible and can drift — <code class="notranslate">origin/HEAD</code> is only set at clone time, and some clones never have it at all.</p>
+<p dir="auto">Set it explicitly for the whole pool:</p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate"><span class="pl-smi">base_branch</span> = <span class="pl-s"><span class="pl-pds">"</span>develop<span class="pl-pds">"</span></span></pre></div>
+<p dir="auto">or for a single acquisition:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --base develop
+treehouse get --lease --base release/2.x --json</pre></div>
+<p dir="auto"><code class="notranslate">--base</code> wins over <code class="notranslate">base_branch</code>, and both are opt-in: with neither set, the inference is unchanged.</p>
+<p dir="auto">A few things worth knowing:</p>
+<ul dir="auto">
+<li><strong>Worktrees stay in detached HEAD by default.</strong> <code class="notranslate">--base</code> selects only the starting commit; it does not itself create or check out a branch. Add <code class="notranslate">-b &lt;name&gt;</code> / <code class="notranslate">--branch &lt;name&gt;</code> to create and check out a new local Git branch at that commit, including with <code class="notranslate">get --lease</code> for non-interactive use. <code class="notranslate">--branch</code> does not change base selection; existing or invalid branch names fail instead of selecting another name or commit. The jj backend rejects <code class="notranslate">--branch</code>.</li>
+<li><strong>Returning a worktree leaves its named branch intact.</strong> <code class="notranslate">treehouse return</code> detaches and resets the slot for reuse; it does not delete the branch.</li>
+<li><strong>Failed branch checkout keeps the branch and worktree.</strong> If Git creates the branch but checkout fails or a checkout hook moves it away from the acquired commit, <code class="notranslate">get</code> fails without handing off the slot. Treehouse quarantines the worktree for inspection, preserving files the hook may have written; the slot remains unavailable until you resolve it. The branch is also left in place because another worktree may have checked it out. If a checkout hook exits nonzero but leaves the requested branch at the acquired commit, acquisition succeeds and its diagnostic goes to stderr, not <code class="notranslate">--lease</code> stdout.</li>
+<li><strong>A concurrent branch-name collision can leave a slot quarantined.</strong> Known collisions fail before a slot is reset or created. If the name is taken after that check and a reference-transaction hook could have written files, or the new worktree contains files beyond Treehouse's known seed copies, Treehouse preserves the worktree for inspection rather than deleting its contents. A post-checkout hook alone does not cause quarantine when checkout never ran.</li>
+<li><strong>Base branch names only.</strong> For <code class="notranslate">--base</code>, use <code class="notranslate">develop</code>, not <code class="notranslate">origin/develop</code>, a tag, or a commit SHA. Whichever of <code class="notranslate">develop</code> and <code class="notranslate">origin/develop</code> is further ahead wins, preferring <code class="notranslate">origin</code> when they have diverged — exactly how the inferred default behaves. A tag sharing a branch's name never wins: refs are resolved fully qualified.</li>
+<li><strong>It fails closed.</strong> A base that resolves to neither a local branch nor <code class="notranslate">origin/&lt;branch&gt;</code> is an error; Treehouse never falls back to the inferred default, which would hand you a worktree cut from the wrong branch and report success. <code class="notranslate">treehouse status</code> shows the resolved base, and flags a configured one it cannot resolve.</li>
+<li><strong>Returned worktrees are parked on the base they were cut from</strong>, so the pool keeps recycling. <code class="notranslate">base_branch</code> wins when it is set; otherwise a slot acquired with <code class="notranslate">--base</code> is parked back on that branch. A slot parked elsewhere could not be reused whenever the base is not a descendant of it. Prune and destroy also accept a clean slot whose HEAD is merged into its recorded explicit base even when it is not merged into the default branch; slots without an explicit base must pass the default-branch check.</li>
+<li><strong>Existing pools migrate on their own.</strong> A slot is recycled onto a newly requested base as long as it carries nothing beyond the base it was cut from; the two bases need no ancestry relation, so a <code class="notranslate">develop</code> slot rejoins a plain <code class="notranslate">treehouse get</code> and vice versa. A slot holding commits the new base does not contain is still refused, as always.</li>
+<li><strong>Git backend only for now.</strong> Under the jj backend an explicit base fails with a clear error rather than silently using the default bookmark.</li>
+</ul>
+<h3 dir="auto">Unique worktree directory names</h3>
+<p dir="auto">Every pool slot lives at <code class="notranslate">&lt;pool&gt;/&lt;slot&gt;/&lt;repo&gt;</code>, so the directory a worktree is checked out in is named after the repository and is the <strong>same for every slot</strong>:</p>
+<pre class="notranslate"><code class="notranslate">~/.treehouse/myproject-a1b2c3/1/myproject
+~/.treehouse/myproject-a1b2c3/2/myproject
+</code></pre>
+<p dir="auto">The parent directory (<code class="notranslate">1</code>, <code class="notranslate">2</code>) already distinguishes them, but tooling that derives per-checkout identity from the <em>last</em> path segment cannot see it — a test-harness database name, a Compose project name, a cache key. Two agents working in two slots collide on one identity.</p>
+<p dir="auto">Opt in to a leaf that is unique within the pool:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --unique-leaf
+<span class="pl-k">export</span> TREEHOUSE_UNIQUE_LEAF=1   <span class="pl-c"><span class="pl-c">#</span> for a shell session</span></pre></div>
+<p dir="auto">or for the whole pool in <code class="notranslate">treehouse.toml</code>:</p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate"><span class="pl-smi">unique_leaf</span> = <span class="pl-c1">true</span></pre></div>
+<pre class="notranslate"><code class="notranslate">~/.treehouse/myproject-a1b2c3/1/myproject-1
+~/.treehouse/myproject-a1b2c3/2/myproject-2
+</code></pre>
+<p dir="auto">The resolved value follows the same precedence as <code class="notranslate">--root</code> (highest first):</p>
+<ol dir="auto">
+<li>The <code class="notranslate">--unique-leaf</code> flag (<code class="notranslate">--unique-leaf=false</code> turns it off for one acquisition)</li>
+<li>The <code class="notranslate">TREEHOUSE_UNIQUE_LEAF</code> environment variable</li>
+<li><code class="notranslate">unique_leaf</code> in the repo-level <code class="notranslate">treehouse.toml</code></li>
+<li><code class="notranslate">unique_leaf</code> in the user-level <code class="notranslate">~/.config/treehouse/config.toml</code></li>
+<li>The default, off</li>
+</ol>
+<p dir="auto">A few things worth knowing:</p>
+<ul dir="auto">
+<li><strong>It is off by default</strong>, and with it off nothing about the layout changes.</li>
+<li><strong>It only names slots treehouse creates from now on.</strong> A worktree already in the pool keeps the path recorded in pool state: turning the option on never moves, renames, or invalidates one. To convert an existing pool, <code class="notranslate">treehouse destroy</code> its slots and re-acquire.</li>
+<li><strong>The name is stable.</strong> The slot number is part of the leaf, so a slot recycled by a later <code class="notranslate">get</code> hands back the same path it had before.</li>
+<li><strong>Both layouts coexist in one pool.</strong> Status, prune, destroy, and lease handling read paths from pool state and never assume the leaf, so slots created before and after the opt-in live side by side.</li>
+</ul>
+<h3 dir="auto">Worktree path</h3>
+<p dir="auto">New pool slots are created at <code class="notranslate">{pool}/{slot}/{repo}</code>, for example <code class="notranslate">~/.treehouse/myapp-a1b2c3/1/myapp</code>.<br>
+Some tooling only works when a checkout sits at a particular location relative to something else — build systems that find a project root by walking up a fixed number of directories from the package directory are the common case, and a pool three levels deeper silently resolves the wrong root.</p>
+<p dir="auto">Set <code class="notranslate">worktree_path</code> to place new slots yourself:</p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate"><span class="pl-c"><span class="pl-c">#</span> worktrees become siblings of the repository: &lt;parent&gt;/myapp-1, &lt;parent&gt;/myapp-2</span>
+<span class="pl-smi">worktree_path</span> = <span class="pl-s"><span class="pl-pds">"</span>{repo_parent}/{repo}-{slot}<span class="pl-pds">"</span></span></pre></div>
+<p dir="auto">or for a single acquisition:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --lease --worktree-path <span class="pl-s"><span class="pl-pds">'</span>{repo_parent}/{repo}-{slot}<span class="pl-pds">'</span></span></pre></div>
+<p dir="auto">or for every acquisition in one shell session:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate"><span class="pl-k">export</span> TREEHOUSE_WORKTREE_PATH=<span class="pl-s"><span class="pl-pds">'</span>{repo_parent}/{repo}-{slot}<span class="pl-pds">'</span></span></pre></div>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Placeholder</th>
+<th>Expands to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">{slot}</code></td>
+<td>The slot name (<code class="notranslate">1</code>, <code class="notranslate">2</code>, …). <strong>Required</strong> — without it every slot resolves to one directory.</td>
+</tr>
+<tr>
+<td><code class="notranslate">{repo}</code></td>
+<td>The repository directory's name</td>
+</tr>
+<tr>
+<td><code class="notranslate">{repo_parent}</code></td>
+<td>The directory holding the repository</td>
+</tr>
+<tr>
+<td><code class="notranslate">{pool}</code></td>
+<td>This repository's pool directory</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p dir="auto">One of <code class="notranslate">{pool}</code> or <code class="notranslate">{repo}</code> is also required, because slot names are allocated per pool: a user-level <code class="notranslate">$HOME/trees/{slot}</code> would send the first slot of <em>every</em> repository to <code class="notranslate">$HOME/trees/1</code>. <code class="notranslate">{repo_parent}</code> does not count — two repositories side by side expand it to the same directory, so <code class="notranslate">{repo_parent}/{slot}</code> collides exactly the same way. It stays available as a placeholder; it just has to be paired, as in <code class="notranslate">{repo_parent}/{repo}-{slot}</code>.<br>
+The template must resolve to an absolute path, so anchor it on <code class="notranslate">{pool}</code>, <code class="notranslate">{repo_parent}</code>, or an absolute prefix of your own: a bare <code class="notranslate">{repo}-{slot}</code> is rejected rather than resolved against whichever directory you happened to run <code class="notranslate">get</code> from.</p>
+<p dir="auto"><code class="notranslate">$VAR</code> and <code class="notranslate">${VAR}</code> expand as well, exactly like <code class="notranslate">root</code>, and they expand <em>before</em> the placeholders are read — so <code class="notranslate">${HOME}/trees/{repo}-{slot}</code> works, and <code class="notranslate">${slot}</code> is an environment variable rather than the slot placeholder.<br>
+A variable the environment leaves empty is an error rather than an empty path segment, because dropping a directory would place worktrees somewhere the template does not name, and differently depending on whether the invoking shell, cron job, or CI runner exports it. <code class="notranslate">${}</code> and a <code class="notranslate">${</code> with no closing brace are errors for the same reason. A value that ends in a separator is fine — path cleaning collapses the doubled separator and the worktree lands where the template names.<br>
+The resolved value follows the same precedence as <code class="notranslate">--root</code> (highest first): the <code class="notranslate">--worktree-path</code> flag, the <code class="notranslate">TREEHOUSE_WORKTREE_PATH</code> environment variable, <code class="notranslate">worktree_path</code> in the repo-level <code class="notranslate">treehouse.toml</code>, then in the user-level config.</p>
+<p dir="auto">A few things worth knowing:</p>
+<ul dir="auto">
+<li><strong>It is off by default.</strong> With nothing set, the layout is unchanged.</li>
+<li><strong>It supersedes <a href="#unique-worktree-directory-names"><code class="notranslate">unique_leaf</code></a>.</strong> A template names every segment of the path, including the leaf, so there is nothing left for <code class="notranslate">unique_leaf</code> to rename; write <code class="notranslate">{repo}-{slot}</code> in the template for the same effect. Setting both warns once on stderr rather than silently picking one.</li>
+<li><strong>It applies only to slots created from now on.</strong> Worktrees already in the pool keep the path recorded in state — nothing is moved, renamed, or invalidated — so both layouts coexist in a pool until the old slots are destroyed and re-acquired. Recycling, leases, <code class="notranslate">status</code>, <code class="notranslate">return</code>, <code class="notranslate">prune</code>, and <code class="notranslate">destroy</code> all key off the recorded path, so they behave the same wherever a slot lives.</li>
+<li><strong>A template that would corrupt the pool is rejected before anything is created</strong>: a missing <code class="notranslate">{slot}</code> or repository-scoping placeholder, a misspelled placeholder, a template that resolves to the same directory for every slot (path cleaning cancels <code class="notranslate">..</code> against the segment before it, so <code class="notranslate">{slot}/../shared</code> would send every slot to one directory; a <code class="notranslate">..</code> that only walks up inside a variable's value is fine), a path that is or contains the repository or the pool directory, and a path inside the repository working tree (where the worktree would show up as untracked content). Inside the pool directory a template must stay at <code class="notranslate">{pool}/{slot}/&lt;name&gt;</code>, because that is the depth pool-state recovery scans, and it must be spelled through the pool directory itself rather than through a symlink into it, so pool state and recovery name that worktree the same way. A path inside <em>another</em> repository's pool directory is rejected too: that pool's recovery would register the worktree as a slot of its own, which consumes one of its slots for good and leaves the owning repository unable to return it. A worktree beside the pools, under the Treehouse root, is fine — the root holds pools without being one. Placement is judged on canonicalized paths, so a symlink pointing back into the repository or the pool is caught rather than followed. Every one of these checks runs on every <code class="notranslate">get</code>, including the acquisitions that recycle a slot and so never use the template, so what a template is rejected for never depends on how full the pool is.</li>
+<li><strong>An existing directory is never adopted, and never wedges the pool.</strong> <code class="notranslate">{repo}</code> alone still collides between two repositories that share a directory name, and no template can rule every collision out, so a templated path that already exists is never quietly turned into a second pool's worktree. <code class="notranslate">get</code> warns on stderr, skips that slot name and tries the next one instead, up to <code class="notranslate">max_trees</code> candidates, so a stray directory — which is what a lost state file leaves behind, since recovery only scans the pool directory — costs a slot name rather than every acquisition. Only when every candidate path is occupied does <code class="notranslate">get</code> fail; it names them, says treehouse never adopts an existing directory, and points at <code class="notranslate">git worktree list</code> and <a href="#recovering-missing-pool-state">Recovering missing pool state</a> so you can decide what the occupants are, rather than prescribing a command whose preconditions it cannot check. The built-in layout does not skip: <code class="notranslate">get</code> removes an empty leftover directory at the next slot path (what an interrupted <code class="notranslate">get</code> can leave) and creates the worktree there, but fails and names the path when the directory is not empty or is not an ordinary directory, and never deletes its files.</li>
+<li><strong>Only the worktree is deleted.</strong> Under the built-in layout <code class="notranslate">prune</code> and <code class="notranslate">destroy</code> also remove the numbered slot directory, which exists solely to hold the worktree. A worktree placed elsewhere has a parent Treehouse does not own, so its parent is left alone.</li>
+<li><strong>Recovering a lost state file is pool-local.</strong> <code class="notranslate">ReadState</code> reconstructs missing entries by scanning the pool directory, so worktrees placed outside it cannot be recovered that way; the pool keeps working — later <code class="notranslate">get</code>s skip the names those worktrees occupy — but remove such a worktree with <code class="notranslate">git worktree remove</code> (or <code class="notranslate">jj workspace forget</code>) to get its slot name back.</li>
+<li><strong>Under the jj backend, seeding leaves an empty directory behind.</strong> With a <code class="notranslate">.worktreeinclude</code> manifest, a worktree placed outside the pool leaves an empty hidden <code class="notranslate">.treehouse-jj-seed-auth</code> directory in the parent the template chose. Its entries are removed with the worktree; the directory itself stays, because removing it safely would need a lock across every pool that shares that parent.</li>
+</ul>
+<h3 dir="auto">Version-control backend (git or Jujutsu)</h3>
+<p dir="auto">Treehouse works in git and <a href="https://github.com/jj-vcs/jj">Jujutsu (jj)</a> repositories.<br>
+<strong>The jj backend is experimental</strong>: it is newer than the git backend and has seen far less production use, so treat it accordingly and report issues.<br>
+In a jj repository, pooled worktrees are <a href="https://jj-vcs.github.io/jj/latest/working-copy/#workspaces" rel="nofollow">jj workspaces</a> instead of git worktrees; the pool, lease, and safety machinery is identical.</p>
+<p dir="auto">Git is the default backend everywhere, including in colocated repositories (both <code class="notranslate">.jj</code> and <code class="notranslate">.git</code>) and <code class="notranslate">.jj</code>-only repositories.<br>
+Opt in to the jj backend with <code class="notranslate">vcs = "jj"</code>, resolved in this precedence (highest first): the <code class="notranslate">TREEHOUSE_VCS</code> environment variable, the repo-level <code class="notranslate">treehouse.toml</code>, the user-level <code class="notranslate">~/.config/treehouse/config.toml</code>.<br>
+The jj opt-in only applies where a <code class="notranslate">.jj</code> directory actually exists; in a plain git repository it is silently ignored and git is used, so a shell-wide <code class="notranslate">TREEHOUSE_VCS=jj</code> never breaks git-only repositories.<br>
+A <code class="notranslate">vcs</code> value other than <code class="notranslate">"git"</code> or <code class="notranslate">"jj"</code> (e.g. <code class="notranslate">"Jujutsu"</code>) is ignored the same way, but warns once on stderr naming the value and where it came from, so a typo keeps commands working without silently leaving you on the wrong backend.<br>
+Pooled jj workspaces inherit the opt-in from their main repository root, so an untracked <code class="notranslate">treehouse.toml</code> there is enough.</p>
+<p dir="auto">The backend is resolved on every command, and existing pool slots keep the flavor they were created with: changing the opt-in does not convert worktrees already in the pool.<br>
+<code class="notranslate">destroy</code> and <code class="notranslate">prune</code> handle each slot by its own flavor (its <code class="notranslate">.git</code> or <code class="notranslate">.jj</code> marker), so a git worktree is still cleanly deregistered from git even after opting the repository into jj, and vice versa.<br>
+A slot whose marker is missing entirely is never reused, reset, or detached. <code class="notranslate">treehouse status</code> reports it as <code class="notranslate">damaged</code> even when you are standing in it. A named return only clears its reservation and does not repair the marker. <a href="#returning-everything-at-once"><code class="notranslate">return --all</code> leaves it alone</a>, <code class="notranslate">treehouse lease</code> still protects it but reports an empty <code class="notranslate">base_branch</code>, and <code class="notranslate">prune</code> reports it as unverifiable. Inspect the marker before reuse or removal. <a href="#destroying-worktrees">Removal restrictions</a> distinguish a genuinely absent marker from an invalid registration, which remains protected regardless of include flags.<br>
+<code class="notranslate">treehouse get</code> is flavor-aware too: it only reuses slots matching the backend the repository currently selects, and creates new slots with that backend, so a caller who opted in to jj is never handed a git worktree (or vice versa).<br>
+Old-flavor slots stay in the pool untouched — <code class="notranslate">treehouse status</code> marks them and they count toward <code class="notranslate">max_trees</code> — until you migrate them: <code class="notranslate">treehouse destroy</code> the old slots and re-acquire with <code class="notranslate">treehouse get</code>.</p>
+<p dir="auto">jj-backend notes:</p>
+<ul dir="auto">
+<li>Pooled worktrees are jj workspaces and are not colocated: they contain <code class="notranslate">.jj</code> but no <code class="notranslate">.git</code>, so run jj commands (not git) inside them.</li>
+<li>A worktree is considered dirty when its working-copy commit <code class="notranslate">@</code> is non-empty or has a description.</li>
+<li>Resets abandon only the working-copy commit and are recoverable with <code class="notranslate">jj op restore</code>.</li>
+<li>Merge detection uses ancestry; squash-merged work is treated as unmerged, so lifecycle commands err on the side of keeping it.</li>
+<li>The default branch resolves to the <code class="notranslate">main</code>/<code class="notranslate">master</code>/<code class="notranslate">trunk</code> bookmark, preferring origin.</li>
+<li>A pooled jj workspace whose backing repository was deleted is classified as an orphan just like a git worktree: <code class="notranslate">prune</code> reports it, and <code class="notranslate">prune --prune-orphans --yes</code> reclaims it.</li>
+</ul>
+<h3 dir="auto">Worktree root</h3>
+<p dir="auto">The worktree root can also be set without a config file, and the resolved value follows this precedence (highest first):</p>
+<ol dir="auto">
+<li>The <code class="notranslate">--root</code> flag (e.g. <code class="notranslate">treehouse get --root .</code>)</li>
+<li>The <code class="notranslate">TREEHOUSE_ROOT</code> environment variable</li>
+<li><code class="notranslate">root</code> in the repo-level <code class="notranslate">treehouse.toml</code></li>
+<li><code class="notranslate">root</code> in the user-level <code class="notranslate">~/.config/treehouse/config.toml</code></li>
+<li>The default, <code class="notranslate">~/.treehouse</code></li>
+</ol>
+<p dir="auto">A relative value (including <code class="notranslate">.</code>) is resolved from the repo root, exactly like a relative <code class="notranslate">root</code> in config; <code class="notranslate">treehouse</code> is always appended, so <code class="notranslate">--root .</code> places the pool at <code class="notranslate">&lt;repo&gt;/.treehouse/</code>.</p>
+<h3 dir="auto">In-project storage</h3>
+<p dir="auto">By default the pool lives in the global <code class="notranslate">~/.treehouse</code> store. Set the root to <code class="notranslate">.</code> to keep it <strong>inside the project</strong> instead:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">treehouse get --root <span class="pl-c1">.</span>          <span class="pl-c"><span class="pl-c">#</span> one-off</span>
+<span class="pl-k">export</span> TREEHOUSE_ROOT=.         <span class="pl-c"><span class="pl-c">#</span> for a shell session</span></pre></div>
+<p dir="auto">or commit it for the whole repo in <code class="notranslate">treehouse.toml</code>:</p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate"><span class="pl-smi">root</span> = <span class="pl-s"><span class="pl-pds">"</span>.<span class="pl-pds">"</span></span></pre></div>
+<p dir="auto">This is <strong>opt-in</strong>; the default global store is unchanged. In-project mode:</p>
+<ul dir="auto">
+<li>Places the pool at <code class="notranslate">&lt;repo&gt;/.treehouse/</code>, so worktrees sit next to the code and are <strong>removed with the project</strong> (<code class="notranslate">rm -rf &lt;repo&gt;</code> leaves no global orphan).</li>
+<li>Git-ignores the pool directory automatically, so it stays out of <code class="notranslate">git add</code>.</li>
+<li>Is not reached by <code class="notranslate">treehouse prune --all</code>, which only sweeps the global root; in-project pools are removed with the project instead.</li>
+</ul>
+<h3 dir="auto">Hooks</h3>
+<p dir="auto">You can run commands automatically at worktree lifecycle points by adding a <code class="notranslate">[hooks]</code> section to the user-level config at <code class="notranslate">~/.config/treehouse/config.toml</code>.<br>
+Hooks in repo-level <code class="notranslate">treehouse.toml</code> are ignored for safety, so that running treehouse in an untrusted clone cannot execute checked-in shell.<br>
+During a command, treehouse warns once per repo-level <code class="notranslate">treehouse.toml</code> on stderr, naming the file and any ignored lifecycle hook keys declared under <code class="notranslate">[hooks]</code> rather than dropping them silently.<br>
+<code class="notranslate">treehouse destroy</code> always reads <code class="notranslate">pre_destroy</code> from the user-level config because it can target a pool by path.</p>
+<div class="highlight highlight-source-toml" dir="auto"><pre class="notranslate">[<span class="pl-en">hooks</span>]
+<span class="pl-smi">post_create</span> = [<span class="pl-s"><span class="pl-pds">"</span>./scripts/setup-venv.sh<span class="pl-pds">"</span></span>]
+<span class="pl-smi">pre_destroy</span> = [<span class="pl-s"><span class="pl-pds">"</span>./scripts/teardown.sh<span class="pl-pds">"</span></span>]</pre></div>
+<ul dir="auto">
+<li><code class="notranslate">post_create</code> runs after a worktree is provisioned or reset and right before <code class="notranslate">treehouse get</code> hands it to you.<br>
+For <code class="notranslate">treehouse get --lease</code>, stdout from <code class="notranslate">post_create</code> is routed to stderr so stdout remains the leased path.</li>
+<li><code class="notranslate">pre_destroy</code> runs before a worktree is removed by <code class="notranslate">treehouse destroy &lt;path&gt; --yes</code>, <code class="notranslate">treehouse destroy &lt;pool&gt; --all --yes</code>, or prune deletion commands such as <code class="notranslate">treehouse prune --yes</code> and <code class="notranslate">treehouse prune --prune-orphans --yes</code>.</li>
+</ul>
+<p dir="auto">Commands in each list run sequentially in the worktree directory, via the OS shell (<code class="notranslate">/bin/sh -c</code> on Linux/macOS, <code class="notranslate">%COMSPEC% /c</code> on Windows).<br>
+If a command exits non-zero, treehouse logs the command, exit code, and stderr, then continues with the remaining commands.<br>
+A failing hook does not fail the overall <code class="notranslate">get</code>, <code class="notranslate">destroy</code>, or <code class="notranslate">prune</code> operation.</p>
+<h2 dir="auto">Development</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">make build          <span class="pl-c"><span class="pl-c">#</span> Build the binary</span>
+make <span class="pl-c1">test</span>           <span class="pl-c"><span class="pl-c">#</span> Run tests</span>
+make lint           <span class="pl-c"><span class="pl-c">#</span> Run gofmt + go vet</span>
+make dist           <span class="pl-c"><span class="pl-c">#</span> Cross-compile for all platforms</span>
+make install        <span class="pl-c"><span class="pl-c">#</span> Install to $GOPATH/bin or /usr/local/bin</span>
+make clean          <span class="pl-c"><span class="pl-c">#</span> Remove build artifacts</span></pre></div></article>

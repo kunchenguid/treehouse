@@ -1,0 +1,73 @@
+$ git init -b main {run-worktree}/.validation/seed
+Initialized empty Git repository in {run-worktree}/.validation/seed/.git/
+[exit 0]
+
+$ git add README
+[exit 0]
+
+$ git -c user.name=Test -c user.email=test@example.invalid commit -m Seed disposable repo
+[main (root-commit) 1c5c4dd] Seed disposable repo
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README
+[exit 0]
+
+$ git clone --bare {run-worktree}/.validation/seed {run-worktree}/.validation/origin.git
+Cloning into bare repository '{run-worktree}/.validation/origin.git'...
+done.
+[exit 0]
+
+$ git clone {run-worktree}/.validation/origin.git {run-worktree}/.validation/myproject
+Cloning into '{run-worktree}/.validation/myproject'...
+done.
+[exit 0]
+
+$ treehouse [PTY 120x32; pwd; exit]
+🌳 Setting up worktree...
+🌳 Entered worktree at ~/.treehouse/myproject-0b9adc/1/myproject. Type 'exit' to return.
+pwd
+exit
+sh: no job control in this shell
+sh-3.2$ pwd
+{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/1/myproject
+sh-3.2$ exit
+exit
+🌳 Worktree returned to pool.
+
+[exit 0]
+
+$ treehouse get --lease
+{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/1/myproject
+🌳 Setting up worktree...
+🌳 Leased worktree at ~/.treehouse/myproject-0b9adc/1/myproject. Run 'treehouse return ~/.treehouse/myproject-0b9adc/1/myproject' to release it.
+[exit 0]
+
+$ treehouse status --json
+[{"name":"1","path":"{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/1/myproject","status":"leased","branch":"","detached":true,"flavor":"git","lease_id":"eb578d4ab5733007c3c0da3002c733fc","lease_holder":"","leased_at":"2026-12-16T10:52:48.109307-08:00","processes":[]}]
+[exit 0]
+
+$ treehouse get --lease
+{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/2/myproject
+🌳 Setting up worktree...
+🌳 Leased worktree at ~/.treehouse/myproject-0b9adc/2/myproject. Run 'treehouse return ~/.treehouse/myproject-0b9adc/2/myproject' to release it.
+[exit 0]
+
+$ treehouse return {run-worktree}/.validation/home/.treehouse/myproject-0b9adc/2/myproject
+🌳 Worktree returned to pool.
+[exit 0]
+
+$ treehouse return {run-worktree}/.validation/home/.treehouse/myproject-0b9adc/1/myproject
+🌳 Worktree returned to pool.
+[exit 0]
+
+$ treehouse status --json
+[{"name":"1","path":"{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/1/myproject","status":"available","branch":"","detached":true,"flavor":"git","lease_id":"","lease_holder":"","leased_at":null,"processes":[]},{"name":"2","path":"{run-worktree}/.validation/home/.treehouse/myproject-0b9adc/2/myproject","status":"available","branch":"","detached":true,"flavor":"git","lease_id":"","lease_holder":"","leased_at":null,"processes":[]}]
+[exit 0]
+
+$ treehouse prune
+🌳 Dry run: would prune 2 stale worktrees and reclaim 785 B.
+1     392 B  ~/.treehouse/myproject-0b9adc/1/myproject
+2     393 B  ~/.treehouse/myproject-0b9adc/2/myproject
+🌳 Re-run with --yes to delete these worktrees.
+[exit 0]
+
+Observed: interactive entry/exit returned the slot; path-only lease output was usable; concurrent leases received distinct paths; return restored availability; prune without --yes kept both slots.

@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Treehouse README preview</title><style>body{max-width:900px;margin:40px auto;padding:32px;font:16px/1.6 system-ui;color:#1f2328}pre{padding:16px;background:#f6f8fa;overflow:auto;border-radius:6px;font-size:13px}code{font-family:monospace}img{max-width:100%}a{color:#0969da}h2{border-bottom:1px solid #ddd;padding-bottom:8px}</style><h1 align="center">treehouse</h1><p align="center">
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/ci.yml?style=flat-square&label=CI" /></a>
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/release.yml"><img alt="Release" src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/release.yml?style=flat-square&label=Release" /></a>
+  <a href="#"><img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=flat-square" /></a>
+  <a href="https://x.com/kunchenguid"><img alt="X" src="https://img.shields.io/badge/X-@kunchenguid-black?style=flat-square" /></a>
+  <a href="https://discord.gg/Wsy2NpnZDu"><img alt="Discord" src="https://img.shields.io/discord/1439901831038763092?style=flat-square&label=discord" /></a>
+</p><h3 align="center">Manage worktrees without managing worktrees.</h3><p align="center"><strong>English</strong> · <a href="README.ar.md">العربية</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a></p><p align="center">
+  <img src="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif" alt="treehouse demo" width="800" />
+</p><p>Give each of your agents its own copy of the repo, ready at once.</p>
+<p>A new worktree for every agent session starts with no installed dependencies and a cold build cache.
+Treehouse keeps a pool of worktrees and hands them out again, so your agents start warm and never step on each other.</p>
+<h2>Install</h2>
+<pre><code class="language-sh">curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh
+</code></pre>
+<p>Windows: <code>irm https://kunchenguid.github.io/treehouse/install.ps1 | iex</code>. <a href="docs/install.md">Nix, Go and source</a></p>
+<h2>Use</h2>
+<pre><code class="language-sh">$ cd myproject
+$ treehouse                    # get a worktree and step into it
+🌳 Entered worktree at ~/.treehouse/myproject-a1b2c3/1/myproject. Type &#39;exit&#39; to return.
+
+$ claude                       # run any agent, make changes, push your branch
+
+$ exit                         # hand it back
+🌳 Worktree returned to pool.
+</code></pre>
+<p>Or tell the agent you already run:</p>
+<pre><code class="language-text">Install treehouse from https://github.com/kunchenguid/treehouse, then give each agent you start in this repository its own worktree with `treehouse get --lease`, and return it when that agent is done.
+</code></pre>
+<p>For a script that needs a path and no subshell:</p>
+<pre><code class="language-sh">path=$(treehouse get --lease)
+treehouse return &quot;$path&quot;
+</code></pre>
+<h2>What you get</h2>
+<ul>
+<li><strong>Ready at once</strong> - dependencies and build cache are still there from last time.</li>
+<li><strong>No collisions</strong> - a worktree in use is never handed to someone else.</li>
+<li><strong>Your local files come along</strong> - list <code>.env</code> and friends in <code>.worktreeinclude</code>.</li>
+<li><strong>Nothing running in the background</strong> - no daemon, only a command. Git by default, Jujutsu experimentally.</li>
+</ul>
+<h2>What it will not do</h2>
+<ul>
+<li>Hand out a worktree that still has uncommitted or unmerged work, or that belongs to another clone.</li>
+<li>Throw away uncommitted changes without asking. Commit and push before you <code>exit</code>: a returned worktree is reset.</li>
+<li>Delete anything on <code>treehouse prune</code> until you add <code>--yes</code>.</li>
+</ul>
+<h2>Docs</h2>
+<ul>
+<li><a href="docs/reference.md">Reference</a> - every command, flag and setting</li>
+<li><a href="treehouse.toml.example">Settings file</a></li>
+<li><a href="docs/design.md">How it works, and why</a></li>
+</ul>
+<h2>Contributing</h2>
+<p><a href="CONTRIBUTING.md">CONTRIBUTING.md</a></p>
+<h2>Star history</h2>
+<a href="https://www.star-history.com/?repos=kunchenguid%2Ftreehouse&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kunchenguid/treehouse&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kunchenguid/treehouse&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&type=date&legend=top-left" />
+ </picture>
+</a>

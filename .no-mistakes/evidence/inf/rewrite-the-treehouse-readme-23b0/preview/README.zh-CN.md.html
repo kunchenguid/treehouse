@@ -1,0 +1,63 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="file://~/.no-mistakes/evidence/01MA02EKW5H34T8EHN5ZMEKY6P/github-render/markdown.css"><style>body{background:#fff}.markdown-body{box-sizing:border-box;min-width:200px;max-width:980px;margin:32px auto;padding:32px;border:1px solid #d1d9e0;border-radius:6px}</style><article class="markdown-body"><h1 align="center" dir="auto">treehouse</h1>
+<p align="center" dir="auto">
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/ci.yml"><img alt="CI" src="https://camo.githubusercontent.com/5344f0323b9dd2ead49fd422a38ebaf643e9f061bcdc9623fc85659ee07159b0/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f63692e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d4349" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/ci.yml?style=flat-square&amp;label=CI" style="max-width: 100%;"></a>
+  <a href="https://github.com/kunchenguid/treehouse/actions/workflows/release.yml"><img alt="Release" src="https://camo.githubusercontent.com/47e54bac1a0401132ac566c628885980aaa2cc18d1823dc5bbff733b3ae19449/68747470733a2f2f696d672e736869656c64732e696f2f6769746875622f616374696f6e732f776f726b666c6f772f7374617475732f6b756e6368656e677569642f74726565686f7573652f72656c656173652e796d6c3f7374796c653d666c61742d737175617265266c6162656c3d52656c65617365" data-canonical-src="https://img.shields.io/github/actions/workflow/status/kunchenguid/treehouse/release.yml?style=flat-square&amp;label=Release" style="max-width: 100%;"></a>
+  <a href="#"><img alt="Platform" src="https://camo.githubusercontent.com/ff8db08ab2b28b5bf14aeaec89341d17f84744d73c500171aec2910918680eb5/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f706c6174666f726d2d6d61634f532532302537432532304c696e757825323025374325323057696e646f77732d626c75653f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://x.com/kunchenguid" rel="nofollow"><img alt="X" src="https://camo.githubusercontent.com/18bcfec3cf2220d93ba1ab8f77c6a6d52b753bfa59b88beee0d7aff0c868c98d/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f582d406b756e6368656e677569642d626c61636b3f7374796c653d666c61742d737175617265" data-canonical-src="https://img.shields.io/badge/X-@kunchenguid-black?style=flat-square" style="max-width: 100%;"></a>
+  <a href="https://discord.gg/Wsy2NpnZDu" rel="nofollow"><img alt="Discord" src="https://camo.githubusercontent.com/253f499fdcb3023345ef6488d9718953cf386e53bb42948647af88ea8d4f7134/68747470733a2f2f696d672e736869656c64732e696f2f646973636f72642f313433393930313833313033383736333039323f7374796c653d666c61742d737175617265266c6162656c3d646973636f7264" data-canonical-src="https://img.shields.io/discord/1439901831038763092?style=flat-square&amp;label=discord" style="max-width: 100%;"></a>
+</p>
+<h3 align="center" dir="auto">使用工作树，不用操心管理。</h3>
+<p align="center" dir="auto"><a href="README.md.html">English</a> · <a href="README.ar.md.html">العربية</a> · <a href="README.de.md.html">Deutsch</a> · <a href="README.es.md.html">Español</a> · <a href="README.fr.md.html">Français</a> · <a href="README.ja.md.html">日本語</a> · <a href="README.ko.md.html">한국어</a> · <a href="README.pt-BR.md.html">Português (Brasil)</a> · <a href="README.ru.md.html">Русский</a> · <a href="README.vi.md.html">Tiếng Việt</a> · <strong>简体中文</strong> · <a href="README.zh-Hant.md.html">繁體中文</a></p>
+<p align="center" dir="auto">
+  <a target="_blank" rel="noopener noreferrer nofollow" href="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif"><img src="https://raw.githubusercontent.com/kunchenguid/treehouse/main/demo.gif" alt="Treehouse 演示" width="800" data-animated-image="" style="max-width: 100%;"></a>
+</p>
+<p dir="auto">给每个智能体一份独立的仓库副本，拿到就能用。</p>
+<p dir="auto">每次启动智能体都新建工作树，意味着依赖尚未安装，构建缓存也是空的。<br>
+Treehouse 维护一个工作树池，回收并重新分配工作树。这样，智能体可以在准备好的环境中启动，也不会相互干扰。</p>
+<h2 dir="auto">安装</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">curl -fsSL https://kunchenguid.github.io/treehouse/install.sh <span class="pl-k">|</span> sh</pre></div>
+<p dir="auto">Windows： <code class="notranslate">irm https://kunchenguid.github.io/treehouse/install.ps1 | iex</code>. <a href="docs/install.md.html">通过 Nix、Go 或源码安装</a></p>
+<h2 dir="auto">使用</h2>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">$ <span class="pl-c1">cd</span> myproject
+$ treehouse                    <span class="pl-c"><span class="pl-c">#</span> 获取并进入工作树</span>
+🌳 Entered worktree at <span class="pl-k">~</span>/.treehouse/myproject-a1b2c3/1/myproject. Type <span class="pl-s"><span class="pl-pds">'</span>exit<span class="pl-pds">'</span></span> to return.
+
+$ claude                       <span class="pl-c"><span class="pl-c">#</span> 运行任意智能体，修改代码并推送分支</span>
+
+$ <span class="pl-c1">exit</span>                         <span class="pl-c"><span class="pl-c">#</span> 归还工作树</span>
+🌳 Worktree returned to pool.</pre></div>
+<p dir="auto">也可以把下面的指令交给你已经在用的智能体：</p>
+<pre lang="text" class="notranslate"><code class="notranslate">从 https://github.com/kunchenguid/treehouse 安装 Treehouse。然后，为你在此仓库中启动的每个智能体使用 `treehouse get --lease` 分配独立的工作树，并在该智能体完成工作后归还它。
+</code></pre>
+<p dir="auto">如果脚本只需要路径，不需要打开子 shell：</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">path=<span class="pl-s"><span class="pl-pds">$(</span>treehouse get --lease<span class="pl-pds">)</span></span>
+treehouse <span class="pl-k">return</span> <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$path</span><span class="pl-pds">"</span></span></pre></div>
+<h2 dir="auto">你能获得什么</h2>
+<ul dir="auto">
+<li><strong>即取即用</strong>：上次安装的依赖和构建缓存仍然保留。</li>
+<li><strong>互不冲突</strong>：正在使用的工作树不会分给其他人。</li>
+<li><strong>带上本地文件</strong>：把 <code class="notranslate">.env</code> 等文件列在 <code class="notranslate">.worktreeinclude</code> 中。</li>
+<li><strong>没有后台进程</strong>：不需要守护进程，只需运行命令。默认使用 Git，实验性支持 Jujutsu。</li>
+</ul>
+<h2 dir="auto">Treehouse 不会做的事</h2>
+<ul dir="auto">
+<li>分配还有未提交或未合并工作的工作树，或分配属于另一个克隆的工作树。</li>
+<li>未经确认就丢弃未提交的更改。执行 <code class="notranslate">exit</code> 前请先提交并推送，因为归还时工作树会被重置。</li>
+<li>在你添加 <code class="notranslate">--yes</code> 之前，<code class="notranslate">treehouse prune</code> 不会删除任何内容。</li>
+</ul>
+<h2 dir="auto">文档</h2>
+<ul dir="auto">
+<li><a href="docs/reference.md.html">参考手册</a>：所有命令、选项和设置</li>
+<li><a href="treehouse.toml.example">配置文件</a></li>
+<li><a href="docs/design.md.html">工作原理与设计原因</a></li>
+</ul>
+<h2 dir="auto">参与贡献</h2>
+<p dir="auto"><a href="CONTRIBUTING.md.html">CONTRIBUTING.md</a></p>
+<h2 dir="auto">Star 历史</h2>
+<a href="https://www.star-history.com/?repos=kunchenguid%2Ftreehouse&amp;type=date&amp;legend=top-left" rel="nofollow">
+ <themed-picture data-catalyst-inline="true"><picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://camo.githubusercontent.com/ca6c6f5b0b5ec024df7243c6f3b2260539b2b3ecf8998298f500197b9e196e98/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465267468656d653d6461726b266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;theme=dark&amp;legend=top-left">
+   <source media="(prefers-color-scheme: light)" srcset="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+   <img alt="Star 历史趋势图" src="https://camo.githubusercontent.com/bfed6b097780f5015a3f1e40fdf3b39ec28789a5d529c1c96beba07aaa1b9732/68747470733a2f2f6170692e737461722d686973746f72792e636f6d2f63686172743f7265706f733d6b756e6368656e677569642f74726565686f75736526747970653d64617465266c6567656e643d746f702d6c656674" data-canonical-src="https://api.star-history.com/chart?repos=kunchenguid/treehouse&amp;type=date&amp;legend=top-left">
+ </picture></themed-picture>
+</a></article>
