@@ -14,7 +14,9 @@
 // Known, documented constraints:
 //
 //   - Secondary jj workspaces are not colocated: pooled worktrees contain
-//     .jj but no .git, so only jj commands work inside them.
+//     .jj but no .git, so only jj commands work inside them. AddWorktree
+//     passes --no-colocate so jj >= 0.46 with git.colocate = true does not
+//     give slots a .git as well, which would classify them as git slots.
 //   - AddWorktree self-heals a stale same-path registration by forgetting
 //     its name first. Workspace names are a 128-bit digest of the absolute
 //     path, so distinct paths never share a name and the forget can never
@@ -182,10 +184,22 @@ func (b *Backend) AddWorktree(repoRoot, path, branch string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := runJJ(repoRoot, "workspace", "add", "--name", name, "--revision", ref, absPath); err != nil {
+	if err := addNonColocatedWorkspace(repoRoot, name, ref, absPath); err != nil {
 		return err
 	}
 	return makeRepoPointerAbsolute(absPath)
+}
+
+// addNonColocatedWorkspace runs `jj workspace add --no-colocate`. jj before
+// 0.46 rejects the flag but never colocates secondary workspaces, so only
+// that exact unknown-argument error is retried without it.
+func addNonColocatedWorkspace(repoRoot, name, ref, absPath string) error {
+	args := []string{"workspace", "add", "--name", name, "--revision", ref, absPath}
+	_, err := runJJ(repoRoot, append([]string{"workspace", "add", "--no-colocate"}, args[2:]...)...)
+	if err != nil && strings.Contains(err.Error(), "unexpected argument '--no-colocate'") {
+		_, err = runJJ(repoRoot, args...)
+	}
+	return err
 }
 
 func (*Backend) SeedWorktree(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
