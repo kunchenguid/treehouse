@@ -352,12 +352,21 @@ create)
 remove)
   path=$(jq -r '.worktree_path' <<<"$input")
   record=$(record_for "$path")
-  [ -f "$record" ] || { echo "no treehouse lease recorded for $path" >&2; exit 1; }
-  lease_id=$(jq -r '.lease_id' "$record")
-  holder=$(jq -r '.lease_holder' "$record")
+  # Claim the record before returning: once the slot is back in the pool, a new create
+  # for the same path writes a new record, which this removal must not delete.
+  claimed="$record.removing.$$"
+  mv "$record" "$claimed" 2>/dev/null || { echo "no treehouse lease recorded for $path" >&2; exit 1; }
+  lease_id=$(jq -r '.lease_id' "$claimed")
+  holder=$(jq -r '.lease_holder' "$claimed")
   # --if-clean refuses (exit 4) rather than discard work; </dev/null keeps return from waiting on a prompt.
-  treehouse return --if-lease-id "$lease_id" --if-lease-holder "$holder" --if-clean "$path" </dev/null >&2
-  rm -f "$record"
+  treehouse return --if-lease-id "$lease_id" --if-lease-holder "$holder" --if-clean "$path" </dev/null >&2 || {
+    status=$?
+    # Not returned: put the record back, unless a newer lease on this path has written its own.
+    ln "$claimed" "$record" 2>/dev/null || true
+    rm -f "$claimed"
+    exit "$status"
+  }
+  rm -f "$claimed"
   ;;
 *)
   echo "usage: $0 create|remove" >&2
@@ -384,7 +393,7 @@ Save it, for example as `~/.claude/hooks/treehouse-worktree.sh`, make it executa
 How the script uses treehouse:
 
 - **One lease holder per worktree.** The holder is `claude:<agent or session id>:<name>`, so each session and each subagent gets its own label in `treehouse status`.
-- **The lease ID is stored per path.** `WorktreeRemove` only receives the path, so `create` writes the `lease_id` and holder from `get --lease --json` to a small record file keyed by the path, and `remove` returns with `--if-lease-id` and `--if-lease-holder`. A path that has since been returned and leased by someone else is refused rather than released.
+- **The lease ID is stored per path.** `WorktreeRemove` only receives the path, so `create` writes the `lease_id` and holder from `get --lease --json` to a small record file keyed by the path, and `remove` returns with `--if-lease-id` and `--if-lease-holder`. A path that has since been returned and leased by someone else is refused rather than released. Before returning, `remove` renames the record to a name of its own, so a `create` that leases the same path as soon as it is returned writes a new record that this removal cannot delete; if the return fails, the record is put back unless a newer one has taken its place.
 - **Return never waits for input or discards work.** `remove` runs `treehouse return` with `</dev/null` and `--if-clean`. When the worktree still has uncommitted changes, unpushed commits, or a running process, the return exits `4`, prints the blocker, and leaves the worktree and its lease exactly as they were; Claude Code then reports that removal failed. Commit and push, or return it yourself when you are done with the work.
 
 Because `treehouse return` keeps the worktree in the pool rather than deleting it, the directory still exists after a successful `remove`; the next `WorktreeCreate` can be handed the same warm slot. Claude Code does not process `.worktreeinclude` for a worktree a hook creates, but treehouse seeds from the same file itself (see [Seeding gitignored files](#seeding-gitignored-files)).
