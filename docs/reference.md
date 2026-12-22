@@ -320,13 +320,17 @@ Treehouse works with any agent that runs in a directory you give it; no particul
 
 #### Claude Code worktree hooks
 
-Claude Code can hand worktree creation to a command hook. Its `WorktreeCreate` hook receives JSON on stdin (including `cwd` and `name`) and must print the worktree path as the last line of stdout; `WorktreeRemove` receives `worktree_path`. See the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). The reference script below leases a treehouse worktree for each `WorktreeCreate` and returns it on `WorktreeRemove`. It needs `jq`.
+Claude Code can hand worktree creation to a command hook. Its `WorktreeCreate` hook receives JSON on stdin (including `cwd` and `name`) and must print the worktree path as the last line of stdout; `WorktreeRemove` receives `worktree_path`. See the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). The reference script below leases a treehouse worktree for each `WorktreeCreate` and returns it on `WorktreeRemove`. It needs `jq` and `shasum`.
 
 ```bash
 #!/usr/bin/env bash
 # Claude Code WorktreeCreate / WorktreeRemove hook backed by treehouse leases.
-# Usage in settings: treehouse-claude-hook.sh create | treehouse-claude-hook.sh remove
+# Usage in settings: treehouse-worktree.sh create | treehouse-worktree.sh remove
 set -euo pipefail
+
+for tool in jq shasum; do
+  command -v "$tool" >/dev/null || { echo "treehouse-worktree.sh needs $tool on PATH" >&2; exit 1; }
+done
 
 state_dir="${TREEHOUSE_HOOK_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/treehouse-claude-hook}"
 mkdir -p "$state_dir"
