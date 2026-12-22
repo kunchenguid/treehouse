@@ -1360,15 +1360,48 @@ func TestSeedWorktreeRefusesDestinationSymlink(t *testing.T) {
 	}
 }
 
-func TestSeedWorktreeRefusesToOverwriteUnmanagedDestination(t *testing.T) {
+func TestSeedWorktreeReplacesExistingIgnoredDestinationFile(t *testing.T) {
 	repo, worktree := setupSeedWorktree(t, "secret.env\n")
 	writeTestFile(t, repo, "secret.env", "seeded\n")
 	writeTestFile(t, worktree, "secret.env", "local\n")
 
-	if err := SeedWorktree(repo, worktree, nil); err == nil {
-		t.Fatal("expected existing unmanaged file to reject seeding")
+	copied, err := SeedWorktreeWithInventory(repo, worktree, nil)
+	if err != nil {
+		t.Fatalf("existing ignored file blocked seeding: %v", err)
 	}
-	assertTestFile(t, worktree, "secret.env", "local\n")
+	assertTestFile(t, worktree, "secret.env", "seeded\n")
+	if len(copied) != 1 || copied[0] != "secret.env" {
+		t.Fatalf("replaced file missing from inventory: %v", copied)
+	}
+}
+
+func TestSeedWorktreeRefusesToReplaceDestinationFileSymlink(t *testing.T) {
+	repo, worktree := setupSeedWorktree(t, "secret.env\n")
+	writeTestFile(t, repo, "secret.env", "seeded\n")
+	outside := t.TempDir()
+	writeTestFile(t, outside, "target.env", "outside\n")
+	if err := os.Symlink(filepath.Join(outside, "target.env"), filepath.Join(worktree, "secret.env")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if err := SeedWorktree(repo, worktree, nil); err == nil {
+		t.Fatal("expected destination symlink to reject seeding")
+	}
+	if info, err := os.Lstat(filepath.Join(worktree, "secret.env")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("destination symlink was replaced: info=%v err=%v", info, err)
+	}
+	assertTestFile(t, outside, "target.env", "outside\n")
+}
+
+func TestSeedWorktreeRefusesToReplaceDestinationDirectory(t *testing.T) {
+	repo, worktree := setupSeedWorktree(t, "secret.env\n")
+	writeTestFile(t, repo, "secret.env", "seeded\n")
+	writeTestFile(t, worktree, "secret.env/local.txt", "local\n")
+
+	if err := SeedWorktree(repo, worktree, nil); err == nil {
+		t.Fatal("expected existing directory to reject seeding")
+	}
+	assertTestFile(t, worktree, "secret.env/local.txt", "local\n")
 }
 
 func TestSeedWorktreeRefusesToOverwriteUnmanagedAncestor(t *testing.T) {

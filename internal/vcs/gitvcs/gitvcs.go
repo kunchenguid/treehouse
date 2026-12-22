@@ -481,6 +481,14 @@ func seedWorktreeWithInventory(repoRoot, worktreePath string, gitEnv []string, t
 			return failed(err)
 		}
 		dst, err := destinationRoot.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		if errors.Is(err, fs.ErrExist) {
+			// A reused slot can hold an ignored file at a selected path that is
+			// not in its seed inventory, for example one local tooling wrote.
+			// Refresh it as a new slot would get it, and still create exclusively.
+			if err = removeSeedDestination(destinationRoot, rel); err == nil {
+				dst, err = destinationRoot.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+			}
+		}
 		if err != nil {
 			return failed(err)
 		}
@@ -499,6 +507,19 @@ func seedWorktreeWithInventory(repoRoot, worktreePath string, gitEnv []string, t
 		}
 	}
 	return copied, nil
+}
+
+// removeSeedDestination removes an existing regular file at a selected seed
+// path. Symlinks, directories, and special files are refused.
+func removeSeedDestination(root *os.Root, name string) error {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("refusing to replace existing seed destination %s", filepath.ToSlash(name))
+	}
+	return root.Remove(name)
 }
 
 func worktreeCaseInsensitive(worktreePath string) (bool, error) {
