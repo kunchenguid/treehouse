@@ -314,6 +314,116 @@ blocker=$(treehouse return --if-lease-id "$lease_id" --if-clean "$path")
 
 The return then refuses unless the worktree has no live process (the set `status` lists), no uncommitted changes (untracked files included, and tracked edits hidden by skip-worktree, assume-unchanged, or a submodule's ignore setting), no seeded file (see [Seeding gitignored files](#seeding-gitignored-files)) that differs from the file it was copied from or whose source is gone, and no commit that neither a remote-tracking ref nor the base branch it would be parked on contains. `--if-clean` supports Git worktrees only; jj workspaces are refused with `unsupported` (exit 4), unchanged. Treehouse records `HEAD` first and judges every check against that commit, after any lease condition matched and under the same pool lock as the reset, so a commit that lands after the caller's own checks is still seen. It changes nothing until every check has passed: it never prompts, never terminates processes, and never runs a checkout or its hooks. The reset then checks everything again immediately before it removes anything, and refuses if `HEAD` has moved. A process can still start in the final instant after the process check; that race cannot be fenced. For other refusals, the worktree, its checkout, and its lease are left exactly as found. Refusals exit `4`, and stdout is one word: `processes`, `dirty`, `unpushed`, or `unsupported`. Anything that cannot be verified refuses under the check it belongs to. `--if-clean` cannot be combined with `--force` or `--all`.
 
+### Using treehouse from Claude Code / Codex
+
+Treehouse works with any agent that runs in a directory you give it; no particular agent is required, and this integration is optional. The pieces are the ones above: `treehouse get --lease --json` to acquire, and a conditional `treehouse return` to release.
+
+#### Claude Code worktree hooks
+
+Claude Code can hand worktree creation to a command hook. Its `WorktreeCreate` hook receives JSON on stdin (including `cwd` and `name`) and must print the worktree path as the last line of stdout; `WorktreeRemove` receives `worktree_path`. See the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). The reference script below leases a treehouse worktree for each `WorktreeCreate` and returns it on `WorktreeRemove`. It needs `jq` and `shasum`.
+
+```bash
+#!/usr/bin/env bash
+# Claude Code WorktreeCreate / WorktreeRemove hook backed by treehouse leases.
+# Usage in settings: treehouse-worktree.sh create | treehouse-worktree.sh remove
+set -euo pipefail
+
+for tool in jq shasum; do
+  command -v "$tool" >/dev/null || { echo "treehouse-worktree.sh needs $tool on PATH" >&2; exit 1; }
+done
+
+state_dir="${TREEHOUSE_HOOK_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/treehouse-claude-hook}"
+mkdir -p "$state_dir"
+input=$(cat)
+record_for() { printf '%s/%s' "$state_dir" "$(printf '%s' "$1" | shasum -a 256 | cut -c1-32)"; }
+
+case "${1:-}" in
+create)
+  cwd=$(jq -r '.cwd' <<<"$input")
+  name=$(jq -r '.name' <<<"$input")
+  # One holder per session or subagent, so leftovers are easy to find in `treehouse status`.
+  owner=$(jq -r '.agent_id // .session_id // "session"' <<<"$input")
+  holder="claude:${owner}:${name}"
+  lease=$(cd "$cwd" && treehouse get --lease --lease-holder "$holder" --json </dev/null)
+  path=$(jq -r '.path' <<<"$lease")
+  jq -c '{path, lease_id, lease_holder}' <<<"$lease" >"$(record_for "$path")"
+  echo "$path"
+  ;;
+remove)
+  path=$(jq -r '.worktree_path' <<<"$input")
+  record=$(record_for "$path")
+  # Claim the record before returning: once the slot is back in the pool, a new create
+  # for the same path writes a new record, which this removal must not delete.
+  claimed="$record.removing.$$"
+  mv "$record" "$claimed" 2>/dev/null || { echo "no treehouse lease recorded for $path" >&2; exit 1; }
+  # Until the return succeeds, put the record back on any exit (a refused return, an error or
+  # an interrupt) so the removal can be retried, unless a newer lease on this path has written
+  # its own. ln never overwrites; mv -n covers filesystems without hard links. The claimed
+  # copy is deleted only once a record exists under the original name.
+  restore() {
+    ln "$claimed" "$record" 2>/dev/null || mv -n "$claimed" "$record" 2>/dev/null || true
+    if [ -e "$record" ]; then rm -f "$claimed"; fi
+  }
+  trap restore EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  lease_id=$(jq -r '.lease_id' "$claimed")
+  holder=$(jq -r '.lease_holder' "$claimed")
+  # --if-clean refuses (exit 4) rather than discard work; </dev/null keeps return from waiting on a prompt.
+  treehouse return --if-lease-id "$lease_id" --if-lease-holder "$holder" --if-clean "$path" </dev/null >&2
+  trap - EXIT
+  rm -f "$claimed"
+  ;;
+*)
+  echo "usage: $0 create|remove" >&2
+  exit 2
+  ;;
+esac
+```
+
+Save it, for example as `~/.claude/hooks/treehouse-worktree.sh`, make it executable, and register it in your Claude Code settings:
+
+```json
+{
+  "hooks": {
+    "WorktreeCreate": [
+      { "hooks": [{ "type": "command", "command": "~/.claude/hooks/treehouse-worktree.sh create" }] }
+    ],
+    "WorktreeRemove": [
+      { "hooks": [{ "type": "command", "command": "~/.claude/hooks/treehouse-worktree.sh remove" }] }
+    ]
+  }
+}
+```
+
+How the script uses treehouse:
+
+- **One lease holder per worktree.** The holder is `claude:<agent or session id>:<name>`, so each session and each subagent gets its own label in `treehouse status`.
+- **The lease ID is stored per path.** `WorktreeRemove` only receives the path, so `create` writes the `lease_id` and holder from `get --lease --json` to a small record file keyed by the path, and `remove` returns with `--if-lease-id` and `--if-lease-holder`. A path that has since been returned and leased by someone else is refused rather than released. Before returning, `remove` renames the record to a name of its own, so a `create` that leases the same path as soon as it is returned writes a new record that this removal cannot delete; if the return fails or the hook is interrupted, the record is put back so the removal can be retried, unless a newer one has taken its place. A hook that is killed outright leaves the record under its `.removing.<pid>` name; rename it back to retry.
+- **Return never waits for input or discards work.** `remove` runs `treehouse return` with `</dev/null` and `--if-clean`. When the worktree still has uncommitted changes, unpushed commits, or a running process, the return exits `4`, prints the blocker, and leaves the worktree and its lease exactly as they were; Claude Code then reports that removal failed. Commit and push, or return it yourself when you are done with the work.
+
+Because `treehouse return` keeps the worktree in the pool rather than deleting it, the directory still exists after a successful `remove`; the next `WorktreeCreate` can be handed the same warm slot. Claude Code does not process `.worktreeinclude` for a worktree a hook creates, but treehouse seeds from the same file itself (see [Seeding gitignored files](#seeding-gitignored-files)).
+
+#### Leftover subagent leases
+
+Claude Code keeps the worktrees it creates for subagents and does not run `WorktreeRemove` for them, so their leases stay until someone returns them. Treehouse does not expire or reclaim leases on its own; a lease is released only by `return`. The per-worktree holder makes leftovers easy to find and release by name:
+
+```sh
+treehouse status
+# 2     leased       ~/.treehouse/myrepo-a1b2c3/2/myrepo  (detached)  (held by claude:agent-7:sub-1)
+
+# List every Claude Code lease with its path:
+treehouse status --json | jq -r '.[] | select(.lease_holder | startswith("claude:")) | "\(.lease_holder)\t\(.path)"'
+
+# Release one, only if it is still that holder's lease and nothing would be lost:
+treehouse return --if-lease-holder claude:agent-7:sub-1 --if-clean ~/.treehouse/myrepo-a1b2c3/2/myrepo </dev/null
+```
+
+#### Codex and other agents
+
+Agents without a worktree hook can call the same commands from their own shell, or from a wrapper that starts them: acquire with `treehouse get --lease --lease-holder <label> --json`, keep the `lease_id`, start the agent in the returned `path`, and release with `treehouse return --if-lease-id <id> --if-clean <path> </dev/null`. Agent shell tools such as `codex exec` can run commands with stdin attached to a pipe that is never written, and a `return` that has to ask about a dirty worktree would wait on it, so always pass `</dev/null` or `--if-clean` from those shells.
+
 ### Recovering interrupted Git resets
 
 A killed `get` or `return` can leave `HEAD.lock` in a Git worktree's metadata directory. `status` reports an otherwise idle slot as `locked` and includes the lock diagnostic as `lock_error` in JSON; leased slots keep their lease status and also report the lock.
