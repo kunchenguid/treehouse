@@ -41,3 +41,31 @@ func TestCwdWithinWorktree_MatchesRootAndDescendant(t *testing.T) {
 		t.Error("the worktree's parent should not match")
 	}
 }
+
+// A pool can be configured with a different spelling than the cwd reported
+// by the OS. The same two spellings may also name distinct Unix directories.
+func TestWorktreeContainsCwd_CaseVariant(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "Lab", "repo")
+	alias := filepath.Join(base, "lab", "repo")
+	child := filepath.Join(root, "sub")
+	for _, dir := range []string{child, alias} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.Stat(alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := os.SameFile(a, b)
+	for _, cwd := range []string{root, child} {
+		if got := WorktreeContainsCwd(alias, cwd); got != want {
+			t.Errorf("WorktreeContainsCwd(%q, %q) = %v, want %v", alias, cwd, got, want)
+		}
+	}
+}
