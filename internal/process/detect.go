@@ -2,6 +2,7 @@ package process
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -109,7 +110,29 @@ func cwdWithinWorktree(absWorktree, cwd string) bool {
 	if err != nil {
 		return false
 	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return true
+	}
+
+	// A case-insensitive filesystem can report the physical spelling of a
+	// process cwd even when the configured pool root uses another case.
+	// Only stat a plausible alias: on case-sensitive volumes it may instead
+	// be a different worktree whose processes we must never terminate.
+	for dir := absCwd; ; {
+		if strings.EqualFold(dir, absWorktree) {
+			root, err := os.Stat(absWorktree)
+			if err != nil {
+				return false
+			}
+			candidate, err := os.Stat(dir)
+			return err == nil && os.SameFile(root, candidate)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // resolvePath returns the symlink-resolved path, or the input if resolution
