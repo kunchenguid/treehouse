@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -177,6 +178,122 @@ func TestAddWorktreeCreatesUsableWorkspace(t *testing.T) {
 	}
 	if !filepath.IsAbs(strings.TrimSpace(string(contents))) {
 		t.Fatalf("expected absolute store pointer, got %q", contents)
+	}
+}
+
+// TestAddWorktreeInColocatedRepoIsNotColocated covers jj >= 0.46, where
+// git.colocate = true makes `jj workspace add` colocate new workspaces in a
+// colocated repo. A pooled slot must still hold only .jj: a .git as well
+// classifies it as git-flavored and the jj pool never reuses it.
+func TestAddWorktreeInColocatedRepoIsNotColocated(t *testing.T) {
+	requireJJ(t)
+	cfg := filepath.Join(t.TempDir(), "jjconfig.toml")
+	writeFile(t, cfg, "[user]\nname = \"Treehouse Tests\"\nemail = \"treehouse-tests@example.com\"\n\n[git]\ncolocate = true\n")
+	t.Setenv("JJ_CONFIG", cfg)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoDir := filepath.Join(base, "repo")
+	mustJJ(t, "", "git", "init", "--colocate", repoDir)
+	writeFile(t, filepath.Join(repoDir, "README.md"), "hello\n")
+	mustJJ(t, repoDir, "commit", "-m", "initial")
+	mustJJ(t, repoDir, "bookmark", "create", "main", "-r", "@-")
+	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
+		t.Fatalf("expected a colocated main repo: %v", err)
+	}
+
+	wtPath := addWorkspace(t, repoDir)
+
+	if info, err := os.Stat(filepath.Join(wtPath, ".jj")); err != nil || !info.IsDir() {
+		t.Fatalf("expected .jj directory in workspace: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(wtPath, ".git")); !os.IsNotExist(err) {
+		t.Fatalf("expected no .git in pooled workspace, got err=%v", err)
+	}
+}
+
+// installFakeJJ puts a shell script named jj first on PATH. It logs each
+// invocation's arguments to the returned file and behaves per mode:
+// "new" accepts everything, "old" rejects --no-colocate like jj < 0.46,
+// and "fail" fails every command with an unrelated error.
+func installFakeJJ(t *testing.T, mode string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake jj is a POSIX shell script")
+	}
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "args.log")
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_JJ_LOG"
+case "$FAKE_JJ_MODE" in
+old)
+	for a in "$@"; do
+		if [ "$a" = "--no-colocate" ]; then
+			echo "error: unexpected argument '--no-colocate' found" >&2
+			exit 2
+		fi
+	done
+	;;
+fail)
+	echo "Error: Workspace named 'x' already exists" >&2
+	exit 1
+	;;
+esac
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(dir, "jj"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_JJ_LOG", logPath)
+	t.Setenv("FAKE_JJ_MODE", mode)
+	return logPath
+}
+
+func readFakeJJLog(t *testing.T, logPath string) []string {
+	t.Helper()
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func TestAddNonColocatedWorkspacePassesNoColocate(t *testing.T) {
+	logPath := installFakeJJ(t, "new")
+	if err := addNonColocatedWorkspace("", "th-abc", "main", "/pool/1"); err != nil {
+		t.Fatalf("addNonColocatedWorkspace failed: %v", err)
+	}
+	want := []string{"--color never workspace add --no-colocate --name th-abc --revision main /pool/1"}
+	if got := readFakeJJLog(t, logPath); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("jj invocations = %q, want %q", got, want)
+	}
+}
+
+func TestAddNonColocatedWorkspaceFallsBackOnOldJJ(t *testing.T) {
+	logPath := installFakeJJ(t, "old")
+	if err := addNonColocatedWorkspace("", "th-abc", "main", "/pool/1"); err != nil {
+		t.Fatalf("addNonColocatedWorkspace failed: %v", err)
+	}
+	want := []string{
+		"--color never workspace add --no-colocate --name th-abc --revision main /pool/1",
+		"--color never workspace add --name th-abc --revision main /pool/1",
+	}
+	if got := readFakeJJLog(t, logPath); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("jj invocations = %q, want %q", got, want)
+	}
+}
+
+func TestAddNonColocatedWorkspaceDoesNotRetryOtherErrors(t *testing.T) {
+	logPath := installFakeJJ(t, "fail")
+	err := addNonColocatedWorkspace("", "th-abc", "main", "/pool/1")
+	if err == nil || !strings.Contains(err.Error(), "Workspace named 'x' already exists") {
+		t.Fatalf("expected the jj error to surface, got %v", err)
+	}
+	want := []string{"--color never workspace add --no-colocate --name th-abc --revision main /pool/1"}
+	if got := readFakeJJLog(t, logPath); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("jj invocations = %q, want %q", got, want)
 	}
 }
 
