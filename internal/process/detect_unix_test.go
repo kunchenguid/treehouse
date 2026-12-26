@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,5 +139,69 @@ func TestFindProcessesInWorktree_IncludesDotDotPrefixedChild(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected to find pid %d in dot-dot-prefixed child, got %v", cmd.Process.Pid, procs)
+	}
+}
+
+func TestFindProcessesInWorktree_DoesNotHangOnUnrelatedCwdResolution(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux /proc/<pid>/cwd is already kernel-resolved")
+	}
+
+	worktreeDir := t.TempDir()
+	unrelatedDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("sleep", "60")
+	cmd.Dir = unrelatedDir
+	if err := cmd.Start(); err != nil {
+		t.Skipf("cannot start sleep: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+
+	unblock := make(chan struct{})
+	origEval := evalSymlinks
+	evalSymlinks = func(path string) (string, error) {
+		if path == unrelatedDir || strings.HasPrefix(path, unrelatedDir+string(filepath.Separator)) {
+			<-unblock
+		}
+		return origEval(path)
+	}
+
+	var scanErr error
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		close(unblock)
+		<-done
+		evalSymlinks = origEval
+	})
+
+	go func() {
+		defer close(done)
+		_, scanErr = FindProcessesInWorktree(worktreeDir)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("FindProcessesInWorktree hung resolving an unrelated process cwd")
+	}
+	if scanErr != nil {
+		t.Fatalf("FindProcessesInWorktree: %v", scanErr)
+	}
+}
+
+func TestWorktreeContainsCwd_ResolvesSymlinkedCwd(t *testing.T) {
+	worktreeDir := t.TempDir()
+	linkDir := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(worktreeDir, linkDir); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if !WorktreeContainsCwd(worktreeDir, linkDir) {
+		t.Errorf("WorktreeContainsCwd(%q, %q) = false, want true", worktreeDir, linkDir)
 	}
 }
