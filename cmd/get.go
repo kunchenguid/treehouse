@@ -369,12 +369,17 @@ func withMaxTreesAdvice(err error, repoRoot string, cfg config.Config) error {
 
 // withStrictHookAdvice appends the release command to a strict hook failure.
 // The lease ID ties it to this acquisition, so it refuses a slot that has since
-// been given to someone else.
+// been given to someone else. A one-off --root is repeated because worktree_path
+// can place the slot where only that root leads back to its pool.
 func withStrictHookAdvice(err error) error {
 	var hookErr *pool.StrictHookError
 	if !errors.As(err, &hookErr) {
 		return err
 	}
-	return fmt.Errorf("%w\nrelease it with:\n  treehouse return --if-lease-id %s %s",
-		err, hookErr.LeaseID, quoteReturnPath(hookErr.Path))
+	root := ""
+	if rootFlag != "" {
+		root = " --root " + quoteReturnPath(rootFlag)
+	}
+	return fmt.Errorf("%w\nrelease it with:\n  treehouse return --if-lease-id %s%s %s",
+		err, hookErr.LeaseID, root, quoteReturnPath(hookErr.Path))
 }

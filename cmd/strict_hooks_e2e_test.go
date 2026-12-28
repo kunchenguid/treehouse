@@ -149,34 +149,42 @@ func TestGetStrictHooksTakenOverSlotGetsNoReturnAdvice(t *testing.T) {
 }
 
 func TestGetStrictHooksReturnAdviceIsQuotedAndConditional(t *testing.T) {
-	repoDir, homeDir := setupTestRepo(t)
-	root := filepath.Join(t.TempDir(), "pool root")
-	writeUserConfig(t, homeDir, "[hooks]\nfail_on_error = true\npost_create = [\"exit 42\"]\n")
-	_, stderr, code := runTreehouse(t, repoDir, homeDir, nil, "--root", root, "get", "--lease")
-	if code != ExitFailure {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-	status, _, _ := runTreehouse(t, repoDir, homeDir, nil, "--root", root, "status", "--json")
-	var slots []struct {
-		Path    string `json:"path"`
-		LeaseID string `json:"lease_id"`
-	}
-	if err := json.Unmarshal([]byte(status), &slots); err != nil || len(slots) != 1 || slots[0].LeaseID == "" {
-		t.Fatalf("status: %v %s", err, status)
-	}
-	want := "treehouse return --if-lease-id " + slots[0].LeaseID + " " + quoteReturnPath(slots[0].Path)
-	if !strings.Contains(stderr, want) {
-		t.Fatalf("stderr missing %q: %s", want, stderr)
-	}
-	if runtime.GOOS == "windows" {
-		return
-	}
-	// The printed command works as pasted.
-	advice := exec.Command("sh", "-c", `"$0" `+strings.TrimPrefix(want, "treehouse "), treehouseBin)
-	advice.Dir = repoDir
-	advice.Env = append(os.Environ(), "HOME="+homeDir)
-	if out, err := advice.CombinedOutput(); err != nil {
-		t.Fatalf("advice failed: %v %s", err, out)
+	for name, getArgs := range map[string][]string{
+		"slot in pool": nil,
+		// Nothing but --root leads back to the pool from a slot outside it.
+		"slot outside root": {"--worktree-path", "{repo_parent}/{repo}-{slot}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repoDir, homeDir := setupTestRepo(t)
+			root := filepath.Join(t.TempDir(), "pool root")
+			writeUserConfig(t, homeDir, "[hooks]\nfail_on_error = true\npost_create = [\"exit 42\"]\n")
+			_, stderr, code := runTreehouse(t, repoDir, homeDir, nil, append([]string{"--root", root, "get", "--lease"}, getArgs...)...)
+			if code != ExitFailure {
+				t.Fatalf("exit=%d stderr=%s", code, stderr)
+			}
+			status, _, _ := runTreehouse(t, repoDir, homeDir, nil, "--root", root, "status", "--json")
+			var slots []struct {
+				Path    string `json:"path"`
+				LeaseID string `json:"lease_id"`
+			}
+			if err := json.Unmarshal([]byte(status), &slots); err != nil || len(slots) != 1 || slots[0].LeaseID == "" {
+				t.Fatalf("status: %v %s", err, status)
+			}
+			want := "treehouse return --if-lease-id " + slots[0].LeaseID + " --root " + quoteReturnPath(root) + " " + quoteReturnPath(slots[0].Path)
+			if !strings.Contains(stderr, want) {
+				t.Fatalf("stderr missing %q: %s", want, stderr)
+			}
+			if runtime.GOOS == "windows" {
+				return
+			}
+			// The printed command works as pasted.
+			advice := exec.Command("sh", "-c", `"$0" `+strings.TrimPrefix(want, "treehouse "), treehouseBin)
+			advice.Dir = repoDir
+			advice.Env = buildEnv(homeDir)
+			if out, err := advice.CombinedOutput(); err != nil {
+				t.Fatalf("advice failed: %v %s", err, out)
+			}
+		})
 	}
 }
 

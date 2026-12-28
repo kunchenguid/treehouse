@@ -784,7 +784,7 @@ Set `fail_on_error = true` under `[hooks]` in the user-level config when a half-
 - stops the remaining `post_create` commands;
 - makes `get` (with or without `--lease`) exit non-zero and name the failed command, with no subshell, lease, or path on stdout;
 - leaves the slot quarantined as an incomplete acquisition, with everything in it kept for inspection;
-- prints a `treehouse return --if-lease-id <id> <path>` command tied to this acquisition's lease ID, so it refuses a slot that has since been given to someone else. `status --json` shows that `lease_id` although the slot was never granted.
+- prints a `treehouse return --if-lease-id <id> <path>` command tied to this acquisition's lease ID, so it refuses a slot that has since been given to someone else. The command repeats `--root` if you passed it to `get`. `status --json` shows that `lease_id` although the slot was never granted.
 
 A strict hook that is still running shows the same `quarantined: acquisition state incomplete` status, so make sure no `get` is still setting the slot up before returning it with a plain `treehouse return <path>`, which is unconditional. Interrupting `get` (Ctrl-C) during a strict hook prints no path, and the slot stays held until you return it by name.
 
