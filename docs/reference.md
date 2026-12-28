@@ -762,7 +762,7 @@ This is **opt-in**; the default global store is unchanged. In-project mode:
 
 You can run commands automatically at worktree lifecycle points by adding a `[hooks]` section to the user-level config at `~/.config/treehouse/config.toml`.
 Hooks in repo-level `treehouse.toml` are ignored for safety, so that running treehouse in an untrusted clone cannot execute checked-in shell.
-During a command, treehouse warns once per repo-level `treehouse.toml` on stderr, naming the file and any ignored lifecycle hook keys declared under `[hooks]` rather than dropping them silently.
+During a command, treehouse warns once per repo-level `treehouse.toml` on stderr, naming the file and any ignored keys declared under `[hooks]` rather than dropping them silently.
 `treehouse destroy` always reads `pre_destroy` from the user-level config because it can target a pool by path.
 
 ```toml
@@ -777,8 +777,7 @@ pre_destroy = ["./scripts/teardown.sh"]
 - `pre_destroy` runs before a worktree is removed by `treehouse destroy <path> --yes`, `treehouse destroy <pool> --all --yes`, or prune deletion commands such as `treehouse prune --yes` and `treehouse prune --prune-orphans --yes`.
 
 Commands in each list run sequentially in the worktree directory, via the OS shell (`/bin/sh -c` on Linux/macOS, `%COMSPEC% /c` on Windows).
-If a command exits non-zero, treehouse logs the command, exit code, and stderr, then continues with the remaining commands.
-A failing hook does not fail the overall `get`, `destroy`, or `prune` operation, unless you turn on strict mode for `get`.
+By default, if a command exits non-zero, treehouse logs the command, exit code, and stderr, then continues with the remaining commands, and the overall `get`, `destroy`, or `prune` operation does not fail. Strict mode changes this for `get`.
 
 Set `fail_on_error = true` under `[hooks]` in the user-level config when a half-provisioned worktree must not be handed out. It is off by default, applies only to `post_create` (never `pre_destroy`), and a repo-level `treehouse.toml` cannot turn it on or off. In strict mode, the first `post_create` command that exits non-zero:
 
@@ -789,7 +788,7 @@ Set `fail_on_error = true` under `[hooks]` in the user-level config when a half-
 
 A strict hook that is still running shows the same `quarantined: acquisition state incomplete` status, so make sure no `get` is still setting the slot up before returning it with a plain `treehouse return <path>`, which is unconditional. Interrupting `get` (Ctrl-C) during a strict hook prints no path, and the slot stays held until you return it by name.
 
-A later `get` uses another slot. Quarantined slots count toward `max_trees`, so inspect each one and release it with `treehouse return <path>`, which cleans the worktree but can leave ignored files (such as a half-installed `node_modules`), so hooks must cope with rerunning. With `-b/--branch`, the new branch remains after the failure, so pick another name, or return the slot and then delete the branch before retrying.
+A later `get` uses another slot. Quarantined slots count toward `max_trees`, so inspect each one and release it with the printed command. Returning cleans the worktree but can leave ignored files (such as a half-installed `node_modules`), so hooks must cope with rerunning. With `-b/--branch`, the new branch remains after the failure, so pick another name, or return the slot and then delete the branch before retrying.
 
 ## Development
 
