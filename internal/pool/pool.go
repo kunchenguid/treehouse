@@ -486,6 +486,13 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 	// In strict mode the slot keeps its interrupted-acquisition quarantine
 	// until post_create has succeeded.
 	publishAfterHooks := opts.strictHooks && len(postCreate) > 0
+	var provisionalLeaseID string
+	if publishAfterHooks {
+		provisionalLeaseID, err = newLeaseID()
+		if err != nil {
+			return LeaseInfo{}, err
+		}
+	}
 
 	err = WithStateLock(poolDir, func() error {
 		state, err := ReadState(poolDir)
@@ -673,6 +680,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 				}
 			}
 			if publishAfterHooks {
+				state.Worktrees[i].LeaseID = provisionalLeaseID
 				acquired = leaseInfoFromEntry(state.Worktrees[i], branch)
 				runPostCreate = true
 				return persistState(poolDir, state)
@@ -863,10 +871,11 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 
 		entry = state.Worktrees[len(state.Worktrees)-1]
 		if publishAfterHooks {
-			// Already persisted as an incomplete acquisition.
+			entry.LeaseID = provisionalLeaseID
+			state.Worktrees[len(state.Worktrees)-1] = entry
 			acquired = leaseInfoFromEntry(entry, branch)
 			runPostCreate = true
-			return nil
+			return persistState(poolDir, state)
 		}
 		clearLease(&entry)
 		if err := markAcquired(&entry, opts); err != nil {
@@ -902,9 +911,9 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 // this acquisition's quarantined reservation when the hooks finished. The
 // caller owns the release advice, because it has to be quoted for a shell.
 type StrictHookError struct {
-	Path        string
-	LeaseHolder string
-	Err         error
+	Path    string
+	LeaseID string
+	Err     error
 }
 
 func (e *StrictHookError) Error() string {
@@ -931,7 +940,7 @@ func failedAcquisition(poolDir string, held LeaseInfo, hookErr error) error {
 	if !stillHeld {
 		return fmt.Errorf("post_create hook %w\nreservation changed during post_create; %s is no longer held by this run, so leave it alone and check 'treehouse status'", hookErr, held.Path)
 	}
-	return &StrictHookError{Path: held.Path, LeaseHolder: acquisitionIncompleteLeaseHolder, Err: hookErr}
+	return &StrictHookError{Path: held.Path, LeaseID: held.LeaseID, Err: hookErr}
 }
 
 // heldReservation returns the slot only while it is still exactly the
@@ -939,8 +948,7 @@ func failedAcquisition(poolDir string, held LeaseInfo, hookErr error) error {
 func heldReservation(state *State, held LeaseInfo) *WorktreeEntry {
 	for i := range state.Worktrees {
 		wt := &state.Worktrees[i]
-		if wt.Path == held.Path && !wt.Destroying && wt.Leased &&
-			wt.LeaseHolder == acquisitionIncompleteLeaseHolder && wt.LeasedAt.Equal(held.LeasedAt) {
+		if wt.Path == held.Path && !wt.Destroying && wt.Leased && wt.LeaseID == held.LeaseID {
 			return wt
 		}
 	}

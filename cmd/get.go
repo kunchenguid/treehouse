@@ -368,14 +368,13 @@ func withMaxTreesAdvice(err error, repoRoot string, cfg config.Config) error {
 }
 
 // withStrictHookAdvice appends the release command to a strict hook failure.
-// The holder condition makes it refuse a slot that has since been granted to
-// someone else; another unfinished acquisition carries the same holder, hence
-// the instruction to check status first.
+// The lease ID ties it to this acquisition, so it refuses a slot that has since
+// been given to someone else.
 func withStrictHookAdvice(err error) error {
 	var hookErr *pool.StrictHookError
 	if !errors.As(err, &hookErr) {
 		return err
 	}
-	return fmt.Errorf("%w\nrun 'treehouse status' first; if it still shows this slot as %q and no other get is setting it up, release it with:\n  treehouse return --if-lease-holder %s %s",
-		err, hookErr.LeaseHolder, quoteReturnPath(hookErr.LeaseHolder), quoteReturnPath(hookErr.Path))
+	return fmt.Errorf("%w\nrelease it with:\n  treehouse return --if-lease-id %s %s",
+		err, hookErr.LeaseID, quoteReturnPath(hookErr.Path))
 }

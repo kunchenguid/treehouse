@@ -784,9 +784,10 @@ Set `fail_on_error = true` under `[hooks]` in the user-level config when a half-
 
 - stops the remaining `post_create` commands;
 - makes `get` (with or without `--lease`) exit non-zero and name the failed command, with no subshell, lease, or path on stdout;
-- leaves the slot quarantined as an incomplete acquisition, with everything in it kept for inspection.
+- leaves the slot quarantined as an incomplete acquisition, with everything in it kept for inspection;
+- prints a `treehouse return --if-lease-id <id> <path>` command tied to this acquisition's lease ID, so it refuses a slot that has since been given to someone else. `status --json` shows that `lease_id` although the slot was never granted.
 
-A strict hook that is still running shows the same `quarantined: acquisition state incomplete` status, so make sure no `get` is still setting the slot up before returning it. Interrupting `get` (Ctrl-C) during a strict hook prints no path, and the slot stays held until you return it by name.
+A strict hook that is still running shows the same `quarantined: acquisition state incomplete` status, so make sure no `get` is still setting the slot up before returning it with a plain `treehouse return <path>`, which is unconditional. Interrupting `get` (Ctrl-C) during a strict hook prints no path, and the slot stays held until you return it by name.
 
 A later `get` uses another slot. Quarantined slots count toward `max_trees`, so inspect each one and release it with `treehouse return <path>`, which cleans the worktree but can leave ignored files (such as a half-installed `node_modules`), so hooks must cope with rerunning. With `-b/--branch`, the new branch remains after the failure, so pick another name, or return the slot and then delete the branch before retrying.
 

@@ -54,7 +54,7 @@ func TestGetStrictHooks(t *testing.T) {
 				}
 
 				status, _, code := runTreehouse(t, repoDir, homeDir, nil, "status", "--json")
-				if code != 0 || !strings.Contains(status, "quarantined:") || !strings.Contains(status, `"lease_id":""`) {
+				if code != 0 || !strings.Contains(status, "quarantined:") || strings.Contains(status, `"lease_id":""`) {
 					t.Fatalf("failed slot not quarantined: exit=%d %s", code, status)
 				}
 
@@ -158,12 +158,13 @@ func TestGetStrictHooksReturnAdviceIsQuotedAndConditional(t *testing.T) {
 	}
 	status, _, _ := runTreehouse(t, repoDir, homeDir, nil, "--root", root, "status", "--json")
 	var slots []struct {
-		Path string `json:"path"`
+		Path    string `json:"path"`
+		LeaseID string `json:"lease_id"`
 	}
-	if err := json.Unmarshal([]byte(status), &slots); err != nil || len(slots) != 1 {
+	if err := json.Unmarshal([]byte(status), &slots); err != nil || len(slots) != 1 || slots[0].LeaseID == "" {
 		t.Fatalf("status: %v %s", err, status)
 	}
-	want := "treehouse return --if-lease-holder " + quoteReturnPath("quarantined: acquisition state incomplete") + " " + quoteReturnPath(slots[0].Path)
+	want := "treehouse return --if-lease-id " + slots[0].LeaseID + " " + quoteReturnPath(slots[0].Path)
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr missing %q: %s", want, stderr)
 	}
@@ -176,5 +177,52 @@ func TestGetStrictHooksReturnAdviceIsQuotedAndConditional(t *testing.T) {
 	advice.Env = append(os.Environ(), "HOME="+homeDir)
 	if out, err := advice.CombinedOutput(); err != nil {
 		t.Fatalf("advice failed: %v %s", err, out)
+	}
+}
+
+func TestGetStrictHooksReturnAdviceRefusesLaterFailedAcquisition(t *testing.T) {
+	repoDir, homeDir := setupTestRepo(t)
+	failGet := func(file string) (slot string, advice []string) {
+		t.Helper()
+		writeUserConfig(t, homeDir, "[hooks]\nfail_on_error = true\npost_create = [\"echo partial > "+file+" && exit 42\"]\n")
+		stdout, stderr, code := runTreehouse(t, repoDir, homeDir, nil, "get", "--lease")
+		if code != ExitFailure || stdout != "" {
+			t.Fatalf("failed hook granted acquisition: exit=%d stdout=%q stderr=%s", code, stdout, stderr)
+		}
+		slot = failedSlot(t, repoDir, homeDir)
+		for _, line := range strings.Split(stderr, "\n") {
+			command, ok := strings.CutPrefix(strings.TrimSpace(line), "treehouse ")
+			if !ok {
+				continue
+			}
+			flags, ok := strings.CutSuffix(command, " "+quoteReturnPath(slot))
+			if !ok {
+				t.Fatalf("advice does not name %s: %s", slot, line)
+			}
+			// --force answers the confirmation, so only the lease condition
+			// can protect the slot.
+			return slot, append(strings.Fields(flags), "--force", slot)
+		}
+		t.Fatalf("no release command: %s", stderr)
+		return "", nil
+	}
+
+	first, adviceA := failGet("a.txt")
+	if _, stderr, code := runTreehouse(t, repoDir, homeDir, nil, "return", "--force", first); code != 0 {
+		t.Fatalf("return failed: %s", stderr)
+	}
+	second, adviceB := failGet("b.txt")
+	if second != first {
+		t.Fatalf("second get used %s, want the returned slot %s", second, first)
+	}
+
+	if _, stderr, code := runTreehouse(t, repoDir, homeDir, nil, adviceA...); code == 0 || !strings.Contains(stderr, "lease identity does not match") {
+		t.Fatalf("stale advice was not refused: exit=%d stderr=%s", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(second, "b.txt")); err != nil {
+		t.Fatalf("stale advice removed the later acquisition's files: %v", err)
+	}
+	if _, stderr, code := runTreehouse(t, repoDir, homeDir, nil, adviceB...); code != 0 {
+		t.Fatalf("current advice was refused: exit=%d stderr=%s", code, stderr)
 	}
 }
