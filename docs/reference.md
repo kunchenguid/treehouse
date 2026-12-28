@@ -443,7 +443,7 @@ Commands also restore an on-disk worktree that is missing from an otherwise vali
 Every restored entry is marked `leased` because treehouse cannot know whether it was idle, in-use, or durably leased.
 Both routes scan the pool directory, so a worktree that `worktree_path` placed outside it is not rebuilt — see [Worktree path](#worktree-path) for how to remove one.
 
-New acquisitions are recorded as `quarantined: acquisition state incomplete` before checkout starts. An interrupted acquisition keeps that reservation, even when its seeded-file inventory is unknown. It is never freed automatically or by `return --all`. If status reports `damaged`, inspect and repair its marker first. Otherwise, inspect the work and return it by name, or follow the [removal restrictions](#destroying-worktrees). Ignored files seeded before the interruption may remain after return because their inventory is unknown.
+New acquisitions are recorded as `quarantined: acquisition state incomplete` before checkout starts. An interrupted acquisition keeps that reservation, even when its seeded-file inventory is unknown. It is never freed automatically or by `return --all`. A strict `post_create` hook that is still running shows this status too. If status reports `damaged`, inspect and repair its marker first. Otherwise, inspect the work and return it by name, or follow the [removal restrictions](#destroying-worktrees). Ignored files seeded before the interruption may remain after return because their inventory is unknown.
 
 A linked Git worktree whose registration does not point back to its own `.git` is reported as damaged and is never read or reset through that registration.
 See [Destroying worktrees](#destroying-worktrees) for removal restrictions on damaged slots.
@@ -769,6 +769,7 @@ During a command, treehouse warns once per repo-level `treehouse.toml` on stderr
 [hooks]
 post_create = ["./scripts/setup-venv.sh"]
 pre_destroy = ["./scripts/teardown.sh"]
+# fail_on_error = true   # a failing post_create command fails `get`
 ```
 
 - `post_create` runs after a worktree is provisioned or reset and right before `treehouse get` hands it to you.
@@ -777,7 +778,17 @@ pre_destroy = ["./scripts/teardown.sh"]
 
 Commands in each list run sequentially in the worktree directory, via the OS shell (`/bin/sh -c` on Linux/macOS, `%COMSPEC% /c` on Windows).
 If a command exits non-zero, treehouse logs the command, exit code, and stderr, then continues with the remaining commands.
-A failing hook does not fail the overall `get`, `destroy`, or `prune` operation.
+A failing hook does not fail the overall `get`, `destroy`, or `prune` operation, unless you turn on strict mode for `get`.
+
+Set `fail_on_error = true` under `[hooks]` in the user-level config when a half-provisioned worktree must not be handed out. It is off by default, applies only to `post_create` (never `pre_destroy`), and a repo-level `treehouse.toml` cannot turn it on or off. In strict mode, the first `post_create` command that exits non-zero:
+
+- stops the remaining `post_create` commands;
+- makes `get` (with or without `--lease`) exit non-zero and name the failed command, with no subshell, lease, or path on stdout;
+- leaves the slot quarantined as an incomplete acquisition, with everything in it kept for inspection.
+
+A strict hook that is still running shows the same `quarantined: acquisition state incomplete` status, so make sure no `get` is still setting the slot up before returning it. Interrupting `get` (Ctrl-C) during a strict hook prints no path, and the slot stays held until you return it by name.
+
+A later `get` uses another slot. Quarantined slots count toward `max_trees`, so inspect each one and release it with `treehouse return <path>`, which cleans the worktree but can leave ignored files (such as a half-installed `node_modules`), so hooks must cope with rerunning. With `-b/--branch`, the new branch remains after the failure, so pick another name, or return the slot and then delete the branch before retrying.
 
 ## Development
 

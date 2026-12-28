@@ -166,6 +166,7 @@ func getRunE(cmd *cobra.Command, args []string) error {
 		IncludeManifest: manifest,
 		UniqueLeaf:      resolveUniqueLeaf(cmd, cfg),
 		APFSSharing:     apfsSharing,
+		StrictHooks:     cfg.Hooks.FailOnError,
 	}
 
 	if getLease {
@@ -174,7 +175,7 @@ func getRunE(cmd *cobra.Command, args []string) error {
 
 	wtPath, err := pool.AcquireWithOptions(repoRoot, poolDir, cfg.MaxTrees, cfg.Hooks.PostCreate, acquireOpts)
 	if err != nil {
-		return withMaxTreesAdvice(err, repoRoot, cfg)
+		return withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg))
 	}
 
 	fmt.Fprintf(os.Stderr, "🌳 Entered worktree at %s. Type 'exit' to return.\n", ui.PrettyPath(wtPath))
@@ -303,7 +304,7 @@ func getLeaseRunE(repoRoot, poolDir string, cfg config.Config, options pool.Acqu
 
 	lease, err := pool.AcquireLeaseInfoWithOptions(repoRoot, poolDir, cfg.MaxTrees, cfg.Hooks.PostCreate, holder, options)
 	if err != nil {
-		return withMaxTreesAdvice(err, repoRoot, cfg)
+		return withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg))
 	}
 
 	fmt.Fprintf(os.Stderr, "🌳 Leased worktree at %s. Run 'treehouse return %s' to release it.\n",
@@ -364,4 +365,17 @@ func withMaxTreesAdvice(err error, repoRoot string, cfg config.Config) error {
 	}
 	return fmt.Errorf("%w\nmax_trees = %d comes from the %s; to allow more worktrees, %s",
 		err, cfg.MaxTrees, cfg.MaxTreesSource.Describe(), cfg.MaxTreesSource.RaiseAdvice(repoRoot))
+}
+
+// withStrictHookAdvice appends the release command to a strict hook failure.
+// The holder condition makes it refuse a slot that has since been granted to
+// someone else; another unfinished acquisition carries the same holder, hence
+// the instruction to check status first.
+func withStrictHookAdvice(err error) error {
+	var hookErr *pool.StrictHookError
+	if !errors.As(err, &hookErr) {
+		return err
+	}
+	return fmt.Errorf("%w\nrun 'treehouse status' first; if it still shows this slot as %q and no other get is setting it up, release it with:\n  treehouse return --if-lease-holder %s %s",
+		err, hookErr.LeaseHolder, quoteReturnPath(hookErr.LeaseHolder), quoteReturnPath(hookErr.Path))
 }

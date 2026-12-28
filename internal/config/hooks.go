@@ -13,9 +13,9 @@ import (
 	"github.com/kunchenguid/treehouse/v3/internal/ui"
 )
 
-// hookKeys are the lifecycle hook keys a repo-level treehouse.toml can declare
+// hookKeys are the [hooks] keys a repo-level treehouse.toml can declare
 // and that Load discards. Order fixes the order they are named in the warning.
-var hookKeys = []string{"post_create", "pre_destroy"}
+var hookKeys = []string{"post_create", "pre_destroy", "fail_on_error"}
 
 // warnedRepoHooks dedupes the ignored-hooks warning per config file: a single
 // command loads config repeatedly, and the warning is for a human, once. It

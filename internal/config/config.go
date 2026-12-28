@@ -101,6 +101,9 @@ func (s MaxTreesSource) RaiseAdvice(repoRoot string) string {
 type Hooks struct {
 	PostCreate []string `toml:"post_create,omitempty"`
 	PreDestroy []string `toml:"pre_destroy,omitempty"`
+	// FailOnError makes a failing post_create command fail the acquisition.
+	// Off by default.
+	FailOnError bool `toml:"fail_on_error,omitempty"`
 }
 
 // RootEnvVar is the environment variable that overrides the configured

@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -247,4 +248,33 @@ func captureStderr(t *testing.T, fn func() error) (string, error) {
 		t.Fatal(closeErr)
 	}
 	return out, err
+}
+
+func TestLoad_FailOnErrorIsUserOnly(t *testing.T) {
+	for _, userSets := range []bool{false, true} {
+		repoDir := t.TempDir()
+		userHome := t.TempDir()
+		setUserHome(t, userHome)
+		// The repository tries to flip the switch against the user's choice.
+		repoTOML := fmt.Sprintf("[hooks]\nfail_on_error = %t\n", !userSets)
+		if err := os.WriteFile(filepath.Join(repoDir, "treehouse.toml"), []byte(repoTOML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if userSets {
+			configDir := filepath.Join(userHome, ".config", "treehouse")
+			if err := os.MkdirAll(configDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte("[hooks]\nfail_on_error = true\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg, err := Load(repoDir)
+		if err != nil {
+			t.Fatalf("Load failed: %v", err)
+		}
+		if cfg.Hooks.FailOnError != userSets {
+			t.Errorf("FailOnError = %t, want the user's %t", cfg.Hooks.FailOnError, userSets)
+		}
+	}
 }
