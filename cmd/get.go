@@ -22,6 +22,7 @@ import (
 var (
 	getLease        bool
 	getLeaseHolder  string
+	getRequestID    string
 	getBranch       string
 	getJSON         bool
 	getNoFetch      bool
@@ -46,9 +47,12 @@ var getCmd = &cobra.Command{
 Pass --lease for a non-interactive, durable acquire: treehouse reserves the
 worktree and marks it leased in persistent state. By default it prints only the
 absolute path to stdout; add --json for the lease identity and metadata. All
-banners go to stderr. A leased worktree is never handed out by a later get and
-never removed by prune, even with no process running inside it, until you release
-it with 'treehouse return <path>'.
+banners go to stderr. The lease protects the slot from other acquisitions and
+prune until you release it with 'treehouse return <path>'.
+
+Pass --request-id <id> with --lease to retry the same Git acquisition in this
+pool. Keep the ID and options across attempts. Interrupted setup hooks may run
+again. A completed retry returns the original lease without resetting the slot.
 
 Worktrees are cut from the branch treehouse infers from the repository. Pass
 --base to cut this one from a different branch, or set base_branch in
@@ -94,6 +98,7 @@ filters make the pass skip conservatively.`,
 func init() {
 	getCmd.Flags().BoolVar(&getLease, "lease", false, "Durably lease a worktree without opening a subshell; print only its path to stdout")
 	getCmd.Flags().StringVar(&getLeaseHolder, "lease-holder", "", "Optional label recorded as the lease holder (defaults to $TREEHOUSE_LEASE_HOLDER)")
+	getCmd.Flags().StringVar(&getRequestID, "request-id", "", "Retry the same Git lease acquisition within this pool (requires --lease)")
 	getCmd.Flags().BoolVar(&getJSON, "json", false, "Print lease allocation as JSON (requires --lease)")
 	getCmd.Flags().BoolVar(&getNoFetch, "no-fetch", false, "Skip fetching origin before acquiring; use existing local refs")
 	getCmd.Flags().StringVarP(&getBranch, "branch", "b", "", "Create and check out a new Git branch at the acquired commit (fails if it already exists)")
@@ -111,6 +116,14 @@ func getRunE(cmd *cobra.Command, args []string) error {
 	}
 	if cmd.Flags().Changed("branch") && getBranch == "" {
 		return fmt.Errorf("--branch requires a non-empty branch name")
+	}
+	if cmd.Flags().Changed("request-id") {
+		if !getLease {
+			return fmt.Errorf("--request-id requires --lease")
+		}
+		if strings.TrimSpace(getRequestID) == "" {
+			return fmt.Errorf("--request-id requires a non-empty ID")
+		}
 	}
 	if getJSON && !getLease {
 		return fmt.Errorf("--json requires --lease")
@@ -302,6 +315,14 @@ func getLeaseRunE(repoRoot, poolDir string, cfg config.Config, options pool.Acqu
 		holder = os.Getenv("TREEHOUSE_LEASE_HOLDER")
 	}
 
+	if getRequestID != "" {
+		request, err := pool.BeginLeaseRequest(poolDir, getRequestID)
+		if err != nil {
+			return err
+		}
+		defer request.Close()
+		options.Request = request
+	}
 	lease, err := pool.AcquireLeaseInfoWithOptions(repoRoot, poolDir, cfg.MaxTrees, cfg.Hooks.PostCreate, holder, options)
 	if err != nil {
 		return withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg))

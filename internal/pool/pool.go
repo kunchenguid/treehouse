@@ -107,6 +107,8 @@ type LeaseInfo struct {
 
 // AcquireOptions controls optional acquisition behavior.
 type AcquireOptions struct {
+	// Request is held until the caller finishes reporting the lease.
+	Request *LeaseRequest
 	// SkipFetch uses the repository's existing local refs instead of fetching
 	// origin before acquiring a worktree.
 	SkipFetch bool
@@ -141,6 +143,7 @@ type AcquireOptions struct {
 
 // acquireOptions controls how Acquire reserves the worktree it hands out.
 type acquireOptions struct {
+	request *leaseRequestState
 	// skipFetch uses existing local refs without contacting origin.
 	skipFetch bool
 	// baseBranch is the explicitly requested base branch, or empty to infer it.
@@ -224,7 +227,21 @@ func AcquireLeaseInfo(repoRoot, poolDir string, poolSize int, postCreate []strin
 
 // AcquireLeaseInfoWithOptions reserves a durable lease with optional acquisition behavior.
 func AcquireLeaseInfoWithOptions(repoRoot, poolDir string, poolSize int, postCreate []string, holder string, options AcquireOptions) (LeaseInfo, error) {
+	var request *leaseRequestState
+	if options.Request != nil {
+		if options.Request.release == nil {
+			return LeaseInfo{}, fmt.Errorf("--request-id lock is not held")
+		}
+		if vcs.BackendNameFor(repoRoot) != "git" {
+			return LeaseInfo{}, fmt.Errorf("--request-id is only supported by the git backend")
+		}
+		if IsQuarantinedLeaseHolder(holder) {
+			return LeaseInfo{}, fmt.Errorf("--request-id cannot use a reserved quarantine label")
+		}
+		request = &leaseRequestState{ID: options.Request.id, Options: requestOptions(options, holder)}
+	}
 	return acquire(repoRoot, poolDir, poolSize, postCreate, acquireOptions{
+		request:         request,
 		skipFetch:       options.SkipFetch,
 		baseBranch:      options.BaseBranch,
 		branch:          options.Branch,
@@ -433,6 +450,31 @@ func acquisitionCommonGitDir(dir string) (os.FileInfo, error) {
 }
 
 func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts acquireOptions) (LeaseInfo, error) {
+	if opts.request != nil {
+		var lease LeaseInfo
+		var setup bool
+		err := withPoolLock(poolDir, func() error {
+			state, err := ReadState(poolDir)
+			if err != nil {
+				return err
+			}
+			wt, err := findRequest(&state, opts.request)
+			if err != nil || wt == nil {
+				return err
+			}
+			lease, setup, err = resumeRequest(repoRoot, poolDir, state, wt, opts)
+			return err
+		})
+		if err != nil {
+			return LeaseInfo{}, err
+		}
+		if setup {
+			return finishSetup(poolDir, lease, postCreate, opts)
+		}
+		if lease.LeaseID != "" {
+			return lease, nil
+		}
+	}
 	// Before the fetch and before any slot is inspected, so a template that is
 	// wrong on its own text costs nothing. The placement rules need a slot name
 	// and run under the state lock below.
@@ -483,9 +525,9 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 
 	var acquired LeaseInfo
 	var runPostCreate bool
-	// In strict mode the slot keeps its interrupted-acquisition quarantine
-	// until post_create has succeeded.
-	publishAfterHooks := opts.strictHooks && len(postCreate) > 0
+	// Keyed acquisitions keep the quarantine through setup even for
+	// best-effort hooks. A retry must know whether setup finished.
+	publishAfterHooks := opts.request != nil || (opts.strictHooks && len(postCreate) > 0)
 	var provisionalLeaseID string
 	if publishAfterHooks {
 		provisionalLeaseID, err = newLeaseID()
@@ -571,8 +613,8 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 				otherClone++
 				continue
 			}
-			inUse, _ := process.IsWorktreeInUse(wt.Path)
-			if inUse {
+			procs, scanErr := findProcessesInWorktree(wt.Path)
+			if len(procs) > 0 || (opts.request != nil && scanErr != nil) {
 				continue
 			}
 			// Skip a slot that carries unlanded work. A crashed or rebooted owner
@@ -602,7 +644,16 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 			if !wt.SeedInventoryKnown {
 				seededPaths = nil
 			}
+			if opts.request != nil {
+				opts.request.reserve(&state.Worktrees[i], provisionalLeaseID, branch, resetRef)
+				if err := persistState(poolDir, state); err != nil {
+					return err
+				}
+			}
 			if err := vcs.ResetWorktreeToRefWithSeededPaths(wt.Path, resetRef, head, true, seededPaths); err != nil {
+				if opts.request != nil {
+					return fmt.Errorf("reset failed, %s remains reserved: %w", wt.Path, err)
+				}
 				if errors.Is(err, vcs.ErrWorktreeLocked) {
 					lockErrors = append(lockErrors, err.Error())
 				}
@@ -680,6 +731,9 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 				}
 			}
 			if publishAfterHooks {
+				if opts.request != nil {
+					opts.request.Phase = "setup"
+				}
 				state.Worktrees[i].LeaseID = provisionalLeaseID
 				acquired = leaseInfoFromEntry(state.Worktrees[i], branch)
 				runPostCreate = true
@@ -740,7 +794,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		}
 
 		var expectedCommit string
-		if opts.branch != "" {
+		if opts.branch != "" || opts.request != nil {
 			expectedCommit, err = vcs.BranchCommit(repoRoot, branch)
 			if err != nil {
 				return fmt.Errorf("failed to resolve base commit for branch %q: %w", opts.branch, err)
@@ -758,6 +812,9 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 			Leased:      true,
 			LeaseHolder: acquisitionIncompleteLeaseHolder,
 			LeasedAt:    time.Now(),
+		}
+		if opts.request != nil {
+			opts.request.reserve(&entry, provisionalLeaseID, branch, expectedCommit)
 		}
 		state.Worktrees = append(state.Worktrees, entry)
 		if err := persistState(poolDir, state); err != nil {
@@ -871,6 +928,9 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 
 		entry = state.Worktrees[len(state.Worktrees)-1]
 		if publishAfterHooks {
+			if opts.request != nil {
+				opts.request.Phase = "setup"
+			}
 			entry.LeaseID = provisionalLeaseID
 			state.Worktrees[len(state.Worktrees)-1] = entry
 			acquired = leaseInfoFromEntry(entry, branch)
@@ -901,7 +961,13 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		hooks.Run(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr)
 		return acquired, nil
 	}
-	if err := hooks.RunStrict(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr); err != nil {
+	return finishSetup(poolDir, acquired, postCreate, opts)
+}
+
+func finishSetup(poolDir string, acquired LeaseInfo, postCreate []string, opts acquireOptions) (LeaseInfo, error) {
+	if !opts.strictHooks {
+		hooks.Run(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr)
+	} else if err := hooks.RunStrict(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr); err != nil {
 		return LeaseInfo{}, failedAcquisition(poolDir, acquired, err)
 	}
 	return publishAcquisition(poolDir, acquired, opts)
@@ -968,9 +1034,18 @@ func publishAcquisition(poolDir string, held LeaseInfo, opts acquireOptions) (Le
 		if wt == nil {
 			return fmt.Errorf("reservation changed during post_create; not handing out %s", held.Path)
 		}
-		clearLease(wt)
-		if err := markAcquired(wt, opts); err != nil {
-			return err
+		if opts.request != nil {
+			if wt.Request == nil || wt.Request.ID != opts.request.ID || wt.Request.Options != opts.request.Options ||
+				wt.Request.Phase != "setup" || !wt.SeedInventoryKnown || wt.LeaseHolder != acquisitionIncompleteLeaseHolder {
+				return fmt.Errorf("request changed during post_create; not handing out %s", held.Path)
+			}
+			wt.Request.Phase = "complete"
+			wt.LeaseHolder = opts.leaseHolder
+		} else {
+			clearLease(wt)
+			if err := markAcquired(wt, opts); err != nil {
+				return err
+			}
 		}
 		acquired = leaseInfoFromEntry(*wt, held.BaseBranch)
 		if err := persistState(poolDir, state); err != nil {
@@ -1692,7 +1767,7 @@ func healState(poolDir string, state State) (State, error) {
 	}
 	var healed []WorktreeEntry
 	for _, wt := range state.Worktrees {
-		if _, err := os.Stat(wt.Path); err == nil {
+		if _, err := os.Stat(wt.Path); err == nil || wt.Request != nil {
 			if wt.OwnerPID != 0 && !ownerAlive(wt) {
 				wt.OwnerPID = 0
 				wt.OwnerStartedAt = 0
@@ -1825,6 +1900,7 @@ func reserveOwner(wt *WorktreeEntry) error {
 
 // clearLease removes any durable lease from a worktree entry.
 func clearLease(wt *WorktreeEntry) {
+	wt.Request = nil
 	wt.Leased = false
 	wt.LeaseID = ""
 	wt.LeaseHolder = ""

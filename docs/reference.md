@@ -97,6 +97,7 @@ You can instead keep the pool [inside the project](#in-project-storage) with `--
 | Command   | Flag      | Description                       |
 | --------- | --------- | --------------------------------- |
 | `get`     | `--lease` | Durably lease the worktree without opening a subshell; print only its path to stdout |
+| `get`     | `--request-id` | Recover the same acquisition in this pool (Git only, requires `--lease`) |
 | `get`     | `--lease-holder` | Optional label recorded as the lease holder (defaults to `$TREEHOUSE_LEASE_HOLDER`) |
 | `get`     | `--json` | Print `path`, `lease_id`, `lease_holder`, `leased_at`, and `base_branch` as JSON (requires `--lease`) |
 | `get`     | `-b`, `--branch` | Create and check out a new Git branch at the acquired commit; fails if it already exists or its name is invalid |
@@ -236,6 +237,18 @@ Release a lease with `treehouse return <path>`, which terminates lingering proce
 If process termination or that verification fails, the command exits nonzero and leaves the worktree and lease in place instead of recycling a slot that may still be in use.
 A non-interactive dirty return aborts without cleaning: prune will not reclaim that slot. Retry by pasting the printed `treehouse return --force <quoted-path>` hint (shell-quoted so copy-paste does not expand metacharacters). `--force` with no path only works from inside a repository.
 When you pass an explicit path, `treehouse return` can run from outside the repository because it resolves the managed pool from that worktree path.
+
+#### Retrying a lease
+
+Pick a unique request ID for each logical acquisition and save it before running
+`treehouse get --lease --request-id "$job_id" --json`. If you lose the result,
+repeat the command in the same Git clone and pool with the same options and holder.
+You can switch between path and JSON output. The holder alone never matches a request.
+
+- A completed request returns its original path, lease ID and timestamp without fetching, resetting or running hooks again. Return clears the ID. After that, even the same ID starts a new acquisition.
+- An interrupted request stays quarantined. A retry can finish a verified clean checkout or restart `post_create` from the beginning using the current user hooks. Make those hooks safe to repeat. Strict hook failures keep the reservation.
+- A concurrent attempt, conflicting options, another clone, or an unsafe repair fails without granting another slot. Inspect `treehouse status` and preserve any work before a named return. Interrupted branch creation or APFS sharing can require manual inspection.
+- Use the same Treehouse version throughout. Older binaries can drop the request record when writing pool state. Without an ID, each call is still a separate acquisition.
 
 #### Naming the worktree
 
