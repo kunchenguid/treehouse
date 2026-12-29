@@ -74,5 +74,5 @@ max_trees = 16
 # Lifecycle hooks do NOT belong in this file. A [hooks] section here is
 # ignored for safety, so that running treehouse in an untrusted clone cannot
 # execute checked-in shell. Treehouse warns on stderr when it ignores hook keys.
-# Put post_create and pre_destroy in ~/.config/treehouse/config.toml instead;
+# Put post_create, pre_destroy and fail_on_error in ~/.config/treehouse/config.toml instead;
 # see docs/reference.md#hooks for the syntax.

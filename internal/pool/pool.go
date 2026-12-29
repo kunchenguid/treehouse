@@ -124,6 +124,9 @@ type AcquireOptions struct {
 	// that already exists. WorktreePath supersedes it, because a template names
 	// every segment of the path including the leaf.
 	UniqueLeaf bool
+	// StrictHooks fails the acquisition when a post_create command fails,
+	// leaving the slot quarantined. False logs the failure and hands it out.
+	StrictHooks bool
 	// WorktreePath templates the directory a newly created slot is placed in.
 	// Empty keeps the built-in {pool}/{slot}/{repo} layout. It is read only when
 	// a slot is created, so it never moves a worktree already in the pool.
@@ -152,6 +155,8 @@ type acquireOptions struct {
 	// uniqueLeaf makes a newly created worktree's own directory name unique
 	// within the pool instead of the repository name every slot shares.
 	uniqueLeaf bool
+	// strictHooks makes a failing post_create command fail the acquisition.
+	strictHooks bool
 	// lease records a durable, process-independent reservation instead of the
 	// default short-lived owner reservation.
 	lease bool
@@ -194,6 +199,7 @@ func AcquireWithOptions(repoRoot, poolDir string, poolSize int, postCreate []str
 		includeManifest: options.IncludeManifest,
 		apfsSharing:     options.APFSSharing,
 		uniqueLeaf:      options.UniqueLeaf,
+		strictHooks:     options.StrictHooks,
 		hookStdout:      os.Stdout,
 		hookStderr:      os.Stderr,
 	})
@@ -226,6 +232,7 @@ func AcquireLeaseInfoWithOptions(repoRoot, poolDir string, poolSize int, postCre
 		includeManifest: options.IncludeManifest,
 		apfsSharing:     options.APFSSharing,
 		uniqueLeaf:      options.UniqueLeaf,
+		strictHooks:     options.StrictHooks,
 		lease:           true,
 		leaseHolder:     holder,
 		hookStdout:      os.Stderr,
@@ -476,6 +483,16 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 
 	var acquired LeaseInfo
 	var runPostCreate bool
+	// In strict mode the slot keeps its interrupted-acquisition quarantine
+	// until post_create has succeeded.
+	publishAfterHooks := opts.strictHooks && len(postCreate) > 0
+	var provisionalLeaseID string
+	if publishAfterHooks {
+		provisionalLeaseID, err = newLeaseID()
+		if err != nil {
+			return LeaseInfo{}, err
+		}
+	}
 
 	err = WithStateLock(poolDir, func() error {
 		state, err := ReadState(poolDir)
@@ -662,6 +679,12 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 					return fmt.Errorf("failed to create branch %q in %s: %w", opts.branch, wt.Path, branchErr)
 				}
 			}
+			if publishAfterHooks {
+				state.Worktrees[i].LeaseID = provisionalLeaseID
+				acquired = leaseInfoFromEntry(state.Worktrees[i], branch)
+				runPostCreate = true
+				return persistState(poolDir, state)
+			}
 			clearLease(&state.Worktrees[i])
 			if err := markAcquired(&state.Worktrees[i], opts); err != nil {
 				return err
@@ -847,6 +870,13 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		}
 
 		entry = state.Worktrees[len(state.Worktrees)-1]
+		if publishAfterHooks {
+			entry.LeaseID = provisionalLeaseID
+			state.Worktrees[len(state.Worktrees)-1] = entry
+			acquired = leaseInfoFromEntry(entry, branch)
+			runPostCreate = true
+			return persistState(poolDir, state)
+		}
 		clearLease(&entry)
 		if err := markAcquired(&entry, opts); err != nil {
 			return err
@@ -863,10 +893,94 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 	if err != nil {
 		return LeaseInfo{}, err
 	}
-	if runPostCreate {
-		hooks.Run(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr)
+	if !runPostCreate {
+		return acquired, nil
 	}
+	// Outside the state lock, so hooks can use treehouse themselves.
+	if !publishAfterHooks {
+		hooks.Run(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr)
+		return acquired, nil
+	}
+	if err := hooks.RunStrict(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr); err != nil {
+		return LeaseInfo{}, failedAcquisition(poolDir, acquired, err)
+	}
+	return publishAcquisition(poolDir, acquired, opts)
+}
 
+// StrictHookError reports a strict post_create failure whose slot was still
+// this acquisition's quarantined reservation when the hooks finished. The
+// caller owns the release advice, because it has to be quoted for a shell.
+type StrictHookError struct {
+	Path    string
+	LeaseID string
+	Err     error
+}
+
+func (e *StrictHookError) Error() string {
+	return fmt.Sprintf("post_create hook %v\nworktree %s is quarantined for inspection", e.Err, e.Path)
+}
+
+func (e *StrictHookError) Unwrap() error { return e.Err }
+
+// failedAcquisition words a strict hook failure from the state as it is now:
+// while the hooks ran, the slot may have been returned and handed to someone
+// else, whom no release advice may point at.
+func failedAcquisition(poolDir string, held LeaseInfo, hookErr error) error {
+	stillHeld := false
+	if err := WithStateLock(poolDir, func() error {
+		state, err := ReadState(poolDir)
+		if err != nil {
+			return err
+		}
+		stillHeld = heldReservation(&state, held) != nil
+		return nil
+	}); err != nil {
+		return fmt.Errorf("post_create hook %w\ncould not check the reservation of %s (%v); run 'treehouse status' before touching it", hookErr, held.Path, err)
+	}
+	if !stillHeld {
+		return fmt.Errorf("post_create hook %w\nreservation changed during post_create; %s is no longer held by this run, so leave it alone and check 'treehouse status'", hookErr, held.Path)
+	}
+	return &StrictHookError{Path: held.Path, LeaseID: held.LeaseID, Err: hookErr}
+}
+
+// heldReservation returns the slot only while it is still exactly the
+// incomplete acquisition recorded in held.
+func heldReservation(state *State, held LeaseInfo) *WorktreeEntry {
+	for i := range state.Worktrees {
+		wt := &state.Worktrees[i]
+		if wt.Path == held.Path && !wt.Destroying && wt.Leased && wt.LeaseID == held.LeaseID {
+			return wt
+		}
+	}
+	return nil
+}
+
+// publishAcquisition grants a slot that was held as an incomplete acquisition,
+// provided nobody has returned, destroyed or re-leased it in the meantime.
+func publishAcquisition(poolDir string, held LeaseInfo, opts acquireOptions) (LeaseInfo, error) {
+	var acquired LeaseInfo
+	err := WithStateLock(poolDir, func() error {
+		state, err := ReadState(poolDir)
+		if err != nil {
+			return fmt.Errorf("could not publish %s, which stays quarantined: %w", held.Path, err)
+		}
+		wt := heldReservation(&state, held)
+		if wt == nil {
+			return fmt.Errorf("reservation changed during post_create; not handing out %s", held.Path)
+		}
+		clearLease(wt)
+		if err := markAcquired(wt, opts); err != nil {
+			return err
+		}
+		acquired = leaseInfoFromEntry(*wt, held.BaseBranch)
+		if err := persistState(poolDir, state); err != nil {
+			return fmt.Errorf("could not publish %s, which stays quarantined: %w", held.Path, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return LeaseInfo{}, err
+	}
 	return acquired, nil
 }
 

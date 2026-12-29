@@ -4818,3 +4818,39 @@ func TestReleasePreconditions_LeaseIdentityAndAbsenceAreSeparatePredicates(t *te
 		t.Fatalf("RequireUnleased on the now-parked worktree must pass: %v", err)
 	}
 }
+
+// A slot explicitly taken over while a strict post_create hook runs belongs to
+// whoever holds it now; the original acquisition must not publish over it.
+// The probe idea is taken from the closed PR #219.
+func TestAcquire_StrictHooksDoNotOverwriteChangedReservation(t *testing.T) {
+	repoDir, poolDir := setupLocalRepo(t)
+	hook := quoteForShell(os.Args[0]) + " -test.run=TestReplaceReservationProbe -- " + quoteForShell(poolDir)
+	lease, err := AcquireLeaseInfoWithOptions(repoDir, poolDir, 1, []string{hook}, "original", AcquireOptions{StrictHooks: true})
+	if err == nil || !strings.Contains(err.Error(), "reservation changed") || lease != (LeaseInfo{}) {
+		t.Fatalf("superseded acquisition succeeded: %+v, %v", lease, err)
+	}
+	state, err := ReadState(poolDir)
+	if err != nil || len(state.Worktrees) != 1 || state.Worktrees[0].LeaseHolder != "replacement" {
+		t.Fatalf("replacement reservation overwritten: %+v, %v", state, err)
+	}
+}
+
+func TestReplaceReservationProbe(t *testing.T) {
+	if len(os.Args) < 2 || os.Args[len(os.Args)-2] != "--" {
+		return
+	}
+	poolDir := os.Args[len(os.Args)-1]
+	if err := WithStateLock(poolDir, func() error {
+		state, err := ReadState(poolDir)
+		if err != nil {
+			return err
+		}
+		clearLease(&state.Worktrees[0])
+		if err := markAcquired(&state.Worktrees[0], acquireOptions{lease: true, leaseHolder: "replacement"}); err != nil {
+			return err
+		}
+		return WriteState(poolDir, state)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
