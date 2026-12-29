@@ -67,3 +67,36 @@ func TestLeaseRequestLifetime(t *testing.T) {
 		t.Fatal("did not replay reused slot")
 	}
 }
+
+// A reset that fails while Treehouse is alive must not reserve the slot: get
+// moves on to another one, as it does without an ID.
+func TestLeaseRequestSkipsLockedSlot(t *testing.T) {
+	for _, lock := range []string{"HEAD", "index"} {
+		t.Run(lock, func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			writeUserConfig(t, home, "max_trees = 2\n")
+			idle := requestLease(t, repo, home).Path
+			if _, stderr, code := runTreehouse(t, repo, home, nil, "return", idle); code != 0 {
+				t.Fatal(stderr)
+			}
+			path := strings.TrimSpace(gitCmd(t, idle, "rev-parse", "--path-format=absolute", "--git-path", lock)) + ".lock"
+			if err := os.WriteFile(path, nil, 0644); err != nil {
+				t.Fatal(err)
+			}
+			gitCmd(t, repo, "commit", "--allow-empty", "-m", "ahead")
+			lease := requestLease(t, repo, home, "--request-id", "job")
+			if lease.Path == idle {
+				t.Fatal("leased the locked slot")
+			}
+			if retry := requestLease(t, repo, home, "--request-id", "job"); retry != lease {
+				t.Fatalf("retry %+v after %+v", retry, lease)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if next := requestLease(t, repo, home); next.Path != idle {
+				t.Fatalf("idle slot was not left free: %+v", next)
+			}
+		})
+	}
+}

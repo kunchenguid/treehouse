@@ -3,6 +3,7 @@ package pool
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -155,5 +156,31 @@ func TestLeaseRequestLostState(t *testing.T) {
 	}
 	if _, err := os.Stat(lease.Path); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A worktree add that outlived Treehouse is visible only in the repository
+// until it creates the slot directory.
+func TestLeaseRequestWaitsForGit(t *testing.T) {
+	repo, _ := setupRepo(t)
+	if err := noGitRunning(repo); err != nil {
+		t.Fatal(err)
+	}
+	git := exec.Command("git", "cat-file", "--batch")
+	git.Dir = repo
+	stdin, err := git.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := git.Start(); err != nil {
+		t.Fatal(err)
+	}
+	err = noGitRunning(repo)
+	stdin.Close()
+	if waitErr := git.Wait(); waitErr != nil {
+		t.Fatal(waitErr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("missed a live git: %v", err)
 	}
 }

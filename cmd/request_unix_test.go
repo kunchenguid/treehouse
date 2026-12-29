@@ -151,3 +151,254 @@ func interruptGet(t *testing.T, repo, home string, args []string, plain bool) {
 		t.Fatalf("concurrent retry: %v %s", err, output)
 	}
 }
+
+// killGetAt runs a real get whose first matching git call kills the whole
+// process group, before that git call runs or, with after, once it is done.
+func killGetAt(t *testing.T, repo, home, call string, after bool, args ...string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	run := ""
+	if after {
+		run = fmt.Sprintf("'%s' \"$@\"; ", git)
+	}
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" %s \"*) %stouch '%s/killed'; kill -9 0;; esac\nexec '%s' \"$@\"\n", call, run, bin, git)
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	get := exec.CommandContext(ctx, treehouseBin, args...)
+	get.Dir, get.Env = repo, buildEnv(home, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	get.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	get.WaitDelay = 2 * time.Second
+	out, err := get.CombinedOutput()
+	if _, statErr := os.Stat(filepath.Join(bin, "killed")); err == nil || ctx.Err() != nil || statErr != nil {
+		t.Fatalf("get was not killed at %q: %v %s", call, err, out)
+	}
+}
+
+func requestSlots(t *testing.T, repo, home string) []statusJSONResult {
+	t.Helper()
+	out, stderr, code := runTreehouse(t, repo, home, nil, "status", "--json")
+	var slots []statusJSONResult
+	if code != 0 || json.Unmarshal([]byte(out), &slots) != nil {
+		t.Fatalf("status: %s %s", out, stderr)
+	}
+	return slots
+}
+
+func TestLeaseRequestKilledBeforeSlotExists(t *testing.T) {
+	for _, branch := range []string{"", "topic"} {
+		t.Run("branch="+branch, func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			writeUserConfig(t, home, "max_trees = 1\n")
+			args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+			if branch != "" {
+				args = append(args, "--branch", branch)
+			}
+			commit := gitCmd(t, repo, "rev-parse", "HEAD")
+			killGetAt(t, repo, home, "worktree add", false, args...)
+			held := requestSlots(t, repo, home)[0]
+			if _, err := os.Lstat(held.Path); !os.IsNotExist(err) || held.LeaseID == "" {
+				t.Fatalf("want a reservation without a folder: %+v %v", held, err)
+			}
+			// The retry must use the recorded commit, not today's base.
+			gitCmd(t, repo, "commit", "--allow-empty", "-m", "later")
+			lease := requestLease(t, repo, home, args[4:]...)
+			if lease.Path != held.Path || lease.LeaseID != held.LeaseID {
+				t.Fatalf("retry %+v after %+v", lease, held)
+			}
+			if head := gitCmd(t, lease.Path, "rev-parse", "HEAD"); head != commit {
+				t.Fatalf("HEAD %s, want %s", head, commit)
+			}
+			if got := gitCmd(t, lease.Path, "branch", "--show-current"); strings.TrimSpace(got) != branch {
+				t.Fatalf("branch %q, want %q", got, branch)
+			}
+		})
+	}
+}
+
+// addFilter commits a file whose checkout runs script as a smudge filter.
+func addFilter(t *testing.T, repo, script string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "smudge")
+	for name, body := range map[string]string{
+		path:                                  "#!/bin/sh\n" + script + "\n",
+		filepath.Join(repo, ".gitattributes"): "z.txt filter=stop\n",
+		filepath.Join(repo, "z.txt"):          "last\n",
+	} {
+		if err := os.WriteFile(name, []byte(body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitCmd(t, repo, "add", ".")
+	gitCmd(t, repo, "commit", "-m", "filter")
+	gitCmd(t, repo, "config", "filter.stop.smudge", "'"+path+"'")
+	gitCmd(t, repo, "config", "filter.stop.clean", "cat")
+	gitCmd(t, repo, "config", "filter.stop.required", "true")
+}
+
+// Git survives Treehouse, fails its checkout and removes its own folder.
+func TestLeaseRequestGitOutlivesTreehouse(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "max_trees = 1\n")
+	addFilter(t, repo, `[ ! -e "$HOME/entered" ] || exec cat
+touch "$HOME/entered"
+i=0; while [ ! -e "$HOME/go" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done
+exit 1`)
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	get := exec.Command(treehouseBin, args...)
+	get.Dir, get.Env = repo, buildEnv(home)
+	get.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := get.Start(); err != nil {
+		t.Fatal(err)
+	}
+	group := get.Process.Pid
+	t.Cleanup(func() { _ = syscall.Kill(-group, syscall.SIGKILL) })
+	waitFor(t, "filter", func() bool {
+		_, err := os.Stat(filepath.Join(home, "entered"))
+		return err == nil
+	})
+	if err := get.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = get.Wait()
+	if out, stderr, code := runTreehouse(t, repo, home, nil, args...); code != ExitFailure || out != "" || !strings.Contains(stderr, "busy") || strings.Contains(stderr, "treehouse return") {
+		t.Fatalf("retry beside live git: %d %q %s", code, out, stderr)
+	}
+	held := requestSlots(t, repo, home)[0]
+	if err := os.WriteFile(filepath.Join(home, "go"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "git to exit", func() bool { return syscall.Kill(-group, 0) != nil })
+	if _, err := os.Lstat(held.Path); !os.IsNotExist(err) {
+		t.Fatalf("git left its folder: %v", err)
+	}
+	if lease := requestLease(t, repo, home, args[4:]...); lease.Path != held.Path || lease.LeaseID != held.LeaseID {
+		t.Fatalf("retry %+v after %+v", lease, held)
+	}
+}
+
+func waitFor(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "max_trees = 1\n")
+	addFilter(t, repo, `kill -9 0`)
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	get := exec.Command(treehouseBin, args...)
+	get.Dir, get.Env = repo, buildEnv(home)
+	get.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := get.Run(); err == nil {
+		t.Fatal("get survived the filter")
+	}
+	held := requestSlots(t, repo, home)[0]
+	if _, err := os.Stat(filepath.Join(held.Path, "README.md")); err != nil {
+		t.Fatalf("want a partly written tree: %v", err)
+	}
+	gitCmd(t, repo, "config", "filter.stop.smudge", "cat")
+	out, stderr, code := runTreehouse(t, repo, home, nil, args...)
+	if code != ExitFailure || out != "" || !strings.Contains(stderr, "treehouse return --if-lease-id "+held.LeaseID+" "+quoteReturnPath(held.Path)) {
+		t.Fatalf("half-written tree: %d %q %s", code, out, stderr)
+	}
+	if after := requestSlots(t, repo, home)[0]; after.LeaseID != held.LeaseID || after.LeaseHolder != held.LeaseHolder {
+		t.Fatalf("reservation changed: %+v after %+v", after, held)
+	}
+	// A folder that was moved away is not one that never existed.
+	if err := os.Rename(held.Path, held.Path+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if out, stderr, code := runTreehouse(t, repo, home, nil, args...); code != ExitFailure || out != "" || !strings.Contains(stderr, "is a missing but ") {
+		t.Fatalf("moved slot: %d %q %s", code, out, stderr)
+	}
+	if _, err := os.Lstat(held.Path); !os.IsNotExist(err) {
+		t.Fatalf("recreated a moved slot: %v", err)
+	}
+	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", "--if-lease-id", held.LeaseID, held.Path); code != 0 {
+		t.Fatalf("advised return: %s", stderr)
+	}
+}
+
+func TestLeaseRequestKilledReuse(t *testing.T) {
+	const beforeReset, readTree = "extensions.refStorage", "read-tree --reset"
+	for _, tc := range []struct {
+		name, call             string
+		moved, ignored, branch bool
+		after, refuse          bool
+	}{
+		{name: "before reset", call: beforeReset, moved: true},
+		{name: "before reset with branch", call: beforeReset, moved: true, branch: true},
+		{name: "own HEAD lock", call: readTree, moved: true},
+		{name: "ignored file before reset", call: beforeReset, ignored: true},
+		{name: "ignored file before seeding", call: "ls-tree -z", moved: true, ignored: true},
+		{name: "half reset", call: readTree, moved: true, after: true, refuse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			writeUserConfig(t, home, "max_trees = 1\n")
+			if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("cache/\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			gitCmd(t, repo, "add", ".")
+			gitCmd(t, repo, "commit", "-m", "ignore")
+			slot := requestLease(t, repo, home).Path
+			cache := filepath.Join(slot, "cache", "x")
+			if tc.ignored {
+				if err := os.MkdirAll(filepath.Dir(cache), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(cache, []byte("warm"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, stderr, code := runTreehouse(t, repo, home, nil, "return", slot); code != 0 {
+				t.Fatal(stderr)
+			}
+			if tc.moved {
+				if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("ahead\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				gitCmd(t, repo, "commit", "-am", "ahead")
+			}
+			args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+			if tc.branch {
+				args = append(args, "--branch", "topic")
+			}
+			killGetAt(t, repo, home, tc.call, tc.after, args...)
+			held := requestSlots(t, repo, home)[0]
+			if held.LeaseID == "" || held.Path != slot {
+				t.Fatalf("not reserved: %+v", held)
+			}
+			if tc.refuse {
+				if out, stderr, code := runTreehouse(t, repo, home, nil, args...); code != ExitFailure || out != "" || !strings.Contains(stderr, "cannot resume") {
+					t.Fatalf("half-written reset: %d %q %s", code, out, stderr)
+				}
+				return
+			}
+			lease := requestLease(t, repo, home, args[4:]...)
+			if lease.Path != slot || lease.LeaseID != held.LeaseID {
+				t.Fatalf("retry %+v after %+v", lease, held)
+			}
+			if head, want := gitCmd(t, slot, "rev-parse", "HEAD"), gitCmd(t, repo, "rev-parse", "HEAD"); head != want {
+				t.Fatalf("HEAD %s, want %s", head, want)
+			}
+			if got := strings.TrimSpace(gitCmd(t, slot, "branch", "--show-current")); (got == "topic") != tc.branch {
+				t.Fatalf("branch %q", got)
+			}
+			if data, err := os.ReadFile(cache); tc.ignored && (err != nil || string(data) != "warm") {
+				t.Fatalf("lost ignored file: %q %v", data, err)
+			}
+		})
+	}
+}

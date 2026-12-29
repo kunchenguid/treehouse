@@ -238,7 +238,9 @@ func AcquireLeaseInfoWithOptions(repoRoot, poolDir string, poolSize int, postCre
 		if IsQuarantinedLeaseHolder(holder) {
 			return LeaseInfo{}, fmt.Errorf("--request-id cannot use a reserved quarantine label")
 		}
-		request = &leaseRequestState{ID: options.Request.id, Options: requestOptions(options, holder)}
+		// Without it, a retry refuses to create a missing slot directory.
+		commonDir, _ := vcs.CommonGitDir(repoRoot)
+		request = &leaseRequestState{ID: options.Request.id, Options: requestOptions(options, holder), CommonDir: commonDir}
 	}
 	return acquire(repoRoot, poolDir, poolSize, postCreate, acquireOptions{
 		request:         request,
@@ -645,14 +647,18 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 				seededPaths = nil
 			}
 			if opts.request != nil {
-				opts.request.reserve(&state.Worktrees[i], provisionalLeaseID, branch, resetRef)
+				opts.request.reserve(&state.Worktrees[i], provisionalLeaseID, branch, resetRef, head)
 				if err := persistState(poolDir, state); err != nil {
 					return err
 				}
 			}
 			if err := vcs.ResetWorktreeToRefWithSeededPaths(wt.Path, resetRef, head, true, seededPaths); err != nil {
 				if opts.request != nil {
-					return fmt.Errorf("reset failed, %s remains reserved: %w", wt.Path, err)
+					// Only a crash may leave the reservation behind.
+					state.Worktrees[i] = wt
+					if writeErr := persistState(poolDir, state); writeErr != nil {
+						return fmt.Errorf("reset failed, %s remains reserved: %w (state cleanup failed: %v)", wt.Path, err, writeErr)
+					}
 				}
 				if errors.Is(err, vcs.ErrWorktreeLocked) {
 					lockErrors = append(lockErrors, err.Error())
@@ -814,7 +820,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 			LeasedAt:    time.Now(),
 		}
 		if opts.request != nil {
-			opts.request.reserve(&entry, provisionalLeaseID, branch, expectedCommit)
+			opts.request.reserve(&entry, provisionalLeaseID, branch, expectedCommit, "")
 		}
 		state.Worktrees = append(state.Worktrees, entry)
 		if err := persistState(poolDir, state); err != nil {

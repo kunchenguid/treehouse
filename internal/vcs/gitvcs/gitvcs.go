@@ -249,6 +249,14 @@ func AddWorktree(repoRoot, path, branch string) error {
 	return err
 }
 
+// AddUnregisteredWorktree adds a detached worktree at commit. Unlike
+// AddWorktree it lets git refuse a path that is still registered: the missing
+// directory may have been moved away with its files.
+func AddUnregisteredWorktree(repoRoot, path, commit string) error {
+	_, err := runGit(repoRoot, "worktree", "add", "--detach", path, commit)
+	return err
+}
+
 func BranchCommit(repoRoot, branch string) (string, error) {
 	return runGit(repoRoot, "rev-parse", "--verify", branchRef(repoRoot, branch)+"^{commit}")
 }

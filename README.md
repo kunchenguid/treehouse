@@ -58,7 +58,8 @@ treehouse return "$path"
 For a Git job that may lose the response, choose a unique ID before the first
 attempt and run `treehouse get --lease --request-id "$job_id" --json`. Repeat
 the same command to recover the same path and lease ID until return. Interrupted
-setup hooks may run again. See [retrying a lease](docs/reference.md#retrying-a-lease).
+setup hooks may run again. If the first attempt was killed while Git was writing
+files, the retry stops and a person may need to check and return the slot. See [retrying a lease](docs/reference.md#retrying-a-lease).
 
 ## What you get
 

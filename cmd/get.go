@@ -47,8 +47,9 @@ var getCmd = &cobra.Command{
 Pass --lease for a non-interactive, durable acquire: treehouse reserves the
 worktree and marks it leased in persistent state. By default it prints only the
 absolute path to stdout; add --json for the lease identity and metadata. All
-banners go to stderr. The lease protects the slot from other acquisitions and
-prune until you release it with 'treehouse return <path>'.
+banners go to stderr. A leased worktree is never handed out by a later get and
+never removed by prune, even with no process running inside it, until you release
+it with 'treehouse return <path>'.
 
 Pass --request-id <id> with --lease to retry the same Git acquisition in this
 pool. Keep the ID and options across attempts. Interrupted setup hooks may run
@@ -325,7 +326,7 @@ func getLeaseRunE(repoRoot, poolDir string, cfg config.Config, options pool.Acqu
 	}
 	lease, err := pool.AcquireLeaseInfoWithOptions(repoRoot, poolDir, cfg.MaxTrees, cfg.Hooks.PostCreate, holder, options)
 	if err != nil {
-		return withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg))
+		return withStuckRequestAdvice(withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg)))
 	}
 
 	fmt.Fprintf(os.Stderr, "🌳 Leased worktree at %s. Run 'treehouse return %s' to release it.\n",
@@ -397,10 +398,21 @@ func withStrictHookAdvice(err error) error {
 	if !errors.As(err, &hookErr) {
 		return err
 	}
+	return fmt.Errorf("%w\nrelease it with:\n  %s", err, returnLeaseCommand(hookErr.LeaseID, hookErr.Path))
+}
+
+func withStuckRequestAdvice(err error) error {
+	var stuck *pool.StuckRequestError
+	if !errors.As(err, &stuck) {
+		return err
+	}
+	return fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.Path))
+}
+
+func returnLeaseCommand(leaseID, path string) string {
 	root := ""
 	if rootFlag != "" {
 		root = " --root " + quoteReturnPath(rootFlag)
 	}
-	return fmt.Errorf("%w\nrelease it with:\n  treehouse return --if-lease-id %s%s %s",
-		err, hookErr.LeaseID, root, quoteReturnPath(hookErr.Path))
+	return fmt.Sprintf("treehouse return --if-lease-id %s%s %s", leaseID, root, quoteReturnPath(path))
 }

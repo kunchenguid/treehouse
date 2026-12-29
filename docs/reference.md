@@ -247,7 +247,11 @@ You can switch between path and JSON output. The holder alone never matches a re
 
 - A completed request returns its original path, lease ID and timestamp without fetching, resetting or running hooks again. Return clears the ID. After that, even the same ID starts a new acquisition.
 - An interrupted request stays quarantined. A retry can finish a verified clean checkout or restart `post_create` from the beginning using the current user hooks. Make those hooks safe to repeat. Strict hook failures keep the reservation.
-- A concurrent attempt, conflicting options, another clone, or an unsafe repair fails without granting another slot. Inspect `treehouse status` and preserve any work before a named return. Interrupted branch creation or APFS sharing can require manual inspection.
+- A slot whose folder was never created is created again at the recorded commit. A reused slot that is idle, clean and still at its old commit gets the same clean-only reset again. Ignored files in a reused slot, such as build caches, stay.
+- A kill while Git is writing files or resetting to a moved base can leave a half-written tree. The retry refuses it and the slot stays reserved. Interrupted branch creation or APFS sharing is refused too. Check the slot for work to keep, then run the `treehouse return` command that the error prints. If that fails on a stale Git `index.lock`, make sure no Git process uses the slot before removing the lock.
+- Stop hook processes that survived the first attempt before you retry. Treehouse only sees processes whose current directory is inside the slot, so a hook that changed to another directory can overlap with the second run.
+- A concurrent attempt, conflicting options or another clone fails without granting another slot. The options include `--no-fetch`, and the holder includes `TREEHOUSE_LEASE_HOLDER`, so keep both the same.
+- After pool state is lost or corrupt, every new ID is refused while a recovered slot is quarantined. Run `treehouse status` once, which frees slots it can prove safe, and return the others by name.
 - Use the same Treehouse version throughout. Older binaries can drop the request record when writing pool state. Without an ID, each call is still a separate acquisition.
 
 #### Naming the worktree

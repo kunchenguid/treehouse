@@ -356,6 +356,15 @@ func ValidateBranchName(repoRoot, branch string) error {
 	return gitvcs.ValidateBranchName(repoRoot, branch)
 }
 
+// AddUnregisteredWorktree adds a detached Git worktree at commit, refusing a
+// path that is still registered.
+func AddUnregisteredWorktree(repoRoot, path, commit string) error {
+	if backendFor(repoRoot).Name() != "git" {
+		return fmt.Errorf("adding a worktree at a commit requires the git backend")
+	}
+	return gitvcs.AddUnregisteredWorktree(repoRoot, path, commit)
+}
+
 func BranchCommit(repoRoot, branch string) (string, error) {
 	if backendFor(repoRoot).Name() != "git" {
 		return "", fmt.Errorf("branch commit resolution requires the git backend")
