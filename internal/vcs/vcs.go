@@ -365,6 +365,11 @@ func AddUnregisteredWorktree(repoRoot, path, commit string) error {
 	return gitvcs.AddUnregisteredWorktree(repoRoot, path, commit)
 }
 
+// SeedWorktreeKeepingFiles seeds a Git worktree without replacing files.
+func SeedWorktreeKeepingFiles(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
+	return gitvcs.SeedWorktreeKeepingFiles(repoRoot, worktreePath, manifest)
+}
+
 func BranchCommit(repoRoot, branch string) (string, error) {
 	if backendFor(repoRoot).Name() != "git" {
 		return "", fmt.Errorf("branch commit resolution requires the git backend")

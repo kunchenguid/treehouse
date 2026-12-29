@@ -398,7 +398,7 @@ func withStrictHookAdvice(err error) error {
 	if !errors.As(err, &hookErr) {
 		return err
 	}
-	return fmt.Errorf("%w\nrelease it with:\n  %s", err, returnLeaseCommand(hookErr.LeaseID, hookErr.Path))
+	return fmt.Errorf("%w\nrelease it with:\n  %s", err, returnLeaseCommand(hookErr.LeaseID, hookErr.LeaseHolder, hookErr.Path))
 }
 
 func withStuckRequestAdvice(err error) error {
@@ -406,10 +406,13 @@ func withStuckRequestAdvice(err error) error {
 	if !errors.As(err, &stuck) {
 		return err
 	}
-	return fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.Path))
+	return fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.LeaseHolder, stuck.Path))
 }
 
-func returnLeaseCommand(leaseID, path string) string {
+func returnLeaseCommand(leaseID, holder, path string) string {
+	if holder != "" {
+		leaseID += " --if-lease-holder " + quoteReturnPath(holder)
+	}
 	root := ""
 	if rootFlag != "" {
 		root = " --root " + quoteReturnPath(rootFlag)

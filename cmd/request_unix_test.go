@@ -309,7 +309,7 @@ func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
 	}
 	gitCmd(t, repo, "config", "filter.stop.smudge", "cat")
 	out, stderr, code := runTreehouse(t, repo, home, nil, args...)
-	if code != ExitFailure || out != "" || !strings.Contains(stderr, "treehouse return --if-lease-id "+held.LeaseID+" "+quoteReturnPath(held.Path)) {
+	if code != ExitFailure || out != "" || !strings.Contains(stderr, returnLeaseCommand(held.LeaseID, held.LeaseHolder, held.Path)) {
 		t.Fatalf("half-written tree: %d %q %s", code, out, stderr)
 	}
 	if after := requestSlots(t, repo, home)[0]; after.LeaseID != held.LeaseID || after.LeaseHolder != held.LeaseHolder {
@@ -325,7 +325,7 @@ func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
 	if _, err := os.Lstat(held.Path); !os.IsNotExist(err) {
 		t.Fatalf("recreated a moved slot: %v", err)
 	}
-	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", "--if-lease-id", held.LeaseID, held.Path); code != 0 {
+	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", "--if-lease-id", held.LeaseID, "--if-lease-holder", held.LeaseHolder, held.Path); code != 0 {
 		t.Fatalf("advised return: %s", stderr)
 	}
 }
@@ -341,7 +341,7 @@ func TestLeaseRequestKilledReuse(t *testing.T) {
 		{name: "before reset with branch", call: beforeReset, moved: true, branch: true},
 		{name: "own HEAD lock", call: readTree, moved: true},
 		{name: "ignored file before reset", call: beforeReset, ignored: true},
-		{name: "ignored file before seeding", call: "ls-tree -z", moved: true, ignored: true},
+		{name: "ignored file before seeding", call: "ls-tree -z", moved: true, ignored: true, refuse: true},
 		{name: "half reset", call: readTree, moved: true, after: true, refuse: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -382,7 +382,10 @@ func TestLeaseRequestKilledReuse(t *testing.T) {
 			}
 			if tc.refuse {
 				if out, stderr, code := runTreehouse(t, repo, home, nil, args...); code != ExitFailure || out != "" || !strings.Contains(stderr, "cannot resume") {
-					t.Fatalf("half-written reset: %d %q %s", code, out, stderr)
+					t.Fatalf("unsafe reset: %d %q %s", code, out, stderr)
+				}
+				if data, err := os.ReadFile(cache); tc.ignored && (err != nil || string(data) != "warm") {
+					t.Fatalf("lost ignored file: %q %v", data, err)
 				}
 				return
 			}
@@ -401,4 +404,189 @@ func TestLeaseRequestKilledReuse(t *testing.T) {
 			}
 		})
 	}
+}
+
+func refuseRetry(t *testing.T, repo, home string, args []string, want string) string {
+	t.Helper()
+	out, stderr, code := runTreehouse(t, repo, home, nil, args...)
+	if code != ExitFailure || out != "" || !strings.Contains(stderr, want) {
+		t.Fatalf("want a refusal with %q: %d %q %s", want, code, out, stderr)
+	}
+	return stderr
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Two templates can name one path for different slots. The path of a request
+// is taken even while its folder does not exist.
+func TestLeaseRequestKeepsAbsentPath(t *testing.T) {
+	for _, keyed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("keyed=%t", keyed), func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			template := func(leaf string) {
+				writeUserConfig(t, home, "max_trees = 4\nworktree_path = '{repo_parent}/{repo}-"+leaf+"'\n")
+			}
+			args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "A"}
+			template("{slot}2")
+			killGetAt(t, repo, home, "worktree add", false, args...)
+			held := requestSlots(t, repo, home)[0]
+			template("1{slot}")
+			var flags []string
+			if keyed {
+				flags = []string{"--request-id", "B"}
+			}
+			other := requestLease(t, repo, home, flags...)
+			if filepath.Base(held.Path) != "myrepo-12" || filepath.Base(other.Path) != "myrepo-13" {
+				t.Fatalf("reserved %s, then leased %s", held.Path, other.Path)
+			}
+			template("{slot}2")
+			if lease := requestLease(t, repo, home, args[4:]...); lease.Path != held.Path || lease.LeaseID != held.LeaseID {
+				t.Fatalf("retry %+v after %+v", lease, held)
+			}
+		})
+	}
+}
+
+// Another pool can use the same template and does not see the reservation.
+func TestLeaseRequestRefusesOtherPoolsSlot(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "worktree_path = '{repo_parent}/{repo}-{slot}'\n")
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "A"}
+	killGetAt(t, repo, home, "worktree add", false, args...)
+	held := requestSlots(t, repo, home)[0]
+	out, stderr, code := runTreehouse(t, repo, home, nil, "--root", filepath.Join(home, "other"), "get", "--lease", "--no-fetch")
+	if code != 0 || strings.TrimSpace(out) != held.Path {
+		t.Fatalf("other pool: %d %q %s", code, out, stderr)
+	}
+	refuseRetry(t, repo, home, args, "outside the pool directory")
+}
+
+// The clone, path, HEAD and even the Git name of a worktree can match without
+// it being the reserved one.
+func TestLeaseRequestRefusesReplacedWorktree(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		complete, moved bool
+	}{{name: "reuse moved", moved: true}, {name: "reuse removed"}, {name: "complete removed", complete: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			writeUserConfig(t, home, "max_trees = 1\n")
+			args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+			slot := requestLease(t, repo, home, args[4:]...).Path
+			old := strings.TrimSpace(gitCmd(t, slot, "rev-parse", "HEAD"))
+			if !tc.complete {
+				if _, stderr, code := runTreehouse(t, repo, home, nil, "return", slot); code != 0 {
+					t.Fatal(stderr)
+				}
+				writeFiles(t, repo, map[string]string{"README.md": "ahead\n"})
+				gitCmd(t, repo, "commit", "-am", "ahead")
+				killGetAt(t, repo, home, "extensions.refStorage", false, args...)
+			}
+			if tc.moved {
+				gitCmd(t, repo, "worktree", "move", slot, slot+"-moved")
+			} else {
+				gitCmd(t, repo, "worktree", "remove", "--force", slot)
+			}
+			gitCmd(t, repo, "worktree", "add", "--detach", slot, old)
+			if stderr := refuseRetry(t, repo, home, args, "registration"); strings.Contains(stderr, "treehouse return") {
+				t.Fatalf("suggested releasing another worktree: %s", stderr)
+			}
+			if head := strings.TrimSpace(gitCmd(t, slot, "rev-parse", "HEAD")); head != old {
+				t.Fatalf("reset another worktree to %s", head)
+			}
+		})
+	}
+}
+
+// Files written between the kill and the retry belong to someone.
+func TestLeaseRequestKeepsLaterFiles(t *testing.T) {
+	const beforeReset, beforeSeeding = "extensions.refStorage", "ls-files -z"
+	for _, tc := range []struct {
+		name, call, file string
+		moved, same      bool
+	}{
+		{name: "tracked by the new base", call: beforeReset, file: "cache/tracked", moved: true},
+		{name: "not ignored by the new base", call: beforeReset, file: "old/x", moved: true},
+		{name: "seed destination", call: beforeReset, file: "local.env"},
+		{name: "seed destination after the reset", call: beforeSeeding, file: "local.env", moved: true},
+		{name: "unchanged seed and cache", call: beforeReset, file: "cache/x", same: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, home := setupTestRepo(t)
+			writeUserConfig(t, home, "max_trees = 1\n")
+			writeFiles(t, repo, map[string]string{".gitignore": "cache/\nold/\n*.env\n", ".worktreeinclude": "*.env\n", "local.env": "main"})
+			gitCmd(t, repo, "add", ".")
+			gitCmd(t, repo, "commit", "-m", "ignore")
+			slot := requestLease(t, repo, home).Path
+			if _, stderr, code := runTreehouse(t, repo, home, nil, "return", slot); code != 0 {
+				t.Fatal(stderr)
+			}
+			if tc.moved {
+				writeFiles(t, repo, map[string]string{".gitignore": "cache/\n*.env\n", "cache/tracked": "base"})
+				gitCmd(t, repo, "add", "-f", ".gitignore", "cache/tracked")
+				gitCmd(t, repo, "commit", "-m", "ahead")
+			}
+			args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+			killGetAt(t, repo, home, tc.call, false, args...)
+			held := requestSlots(t, repo, home)[0]
+			writeFiles(t, slot, map[string]string{tc.file: "later"})
+			if tc.same {
+				if lease := requestLease(t, repo, home, args[4:]...); lease.LeaseID != held.LeaseID {
+					t.Fatalf("retry %+v after %+v", lease, held)
+				}
+				if data, err := os.ReadFile(filepath.Join(slot, "local.env")); err != nil || string(data) != "main" {
+					t.Fatalf("not seeded: %q %v", data, err)
+				}
+			} else {
+				refuseRetry(t, repo, home, args, "cannot resume")
+			}
+			if data, err := os.ReadFile(filepath.Join(slot, tc.file)); err != nil || string(data) != "later" {
+				t.Fatalf("lost a later file: %q %v", data, err)
+			}
+			if after := requestSlots(t, repo, home)[0]; after.LeaseID != held.LeaseID {
+				t.Fatalf("reservation changed: %+v after %+v", after, held)
+			}
+		})
+	}
+}
+
+// A reset that fails while Treehouse is alive may already have written files
+// that git status does not show, so the slot must not become available.
+func TestLeaseRequestKeepsPartialReset(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "max_trees = 2\n")
+	writeFiles(t, repo, map[string]string{".gitignore": "cache/\n"})
+	gitCmd(t, repo, "add", ".")
+	gitCmd(t, repo, "commit", "-m", "ignore")
+	slot := requestLease(t, repo, home).Path
+	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", slot); code != 0 {
+		t.Fatal(stderr)
+	}
+	old := strings.TrimSpace(gitCmd(t, repo, "rev-parse", "HEAD"))
+	addFilter(t, repo, "mkdir -p cache; echo partial > cache/x; exit 1")
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	refuseRetry(t, repo, home, args, "stays reserved")
+	if _, err := os.Stat(filepath.Join(slot, "cache", "x")); err != nil {
+		t.Fatalf("want partial output: %v", err)
+	}
+	slots := requestSlots(t, repo, home)
+	if len(slots) != 1 || slots[0].Path != slot || slots[0].LeaseID == "" {
+		t.Fatalf("reservation lost: %+v", slots)
+	}
+	gitCmd(t, repo, "reset", "--hard", old)
+	if other := requestLease(t, repo, home); other.Path == slot {
+		t.Fatal("handed out a partly reset slot")
+	}
+	refuseRetry(t, repo, home, args, "cannot resume")
 }

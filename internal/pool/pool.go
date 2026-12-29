@@ -399,6 +399,11 @@ func freeTemplatedSlot(repoRoot, poolDir string, state State, poolSize int, opts
 		if err != nil {
 			return "", "", err
 		}
+		if owner := reservedPathOwner(state, wtPath, opts.request != nil); owner != "" {
+			fmt.Fprintf(os.Stderr, "🌳 Warning: skipped slot %s because its worktree path %s belongs to slot %s.\n", name, wtPath, owner)
+			occupied = append(occupied, wtPath)
+			continue
+		}
 		_, statErr := os.Lstat(wtPath)
 		if os.IsNotExist(statErr) {
 			return name, wtPath, nil
@@ -411,6 +416,17 @@ func freeTemplatedSlot(repoRoot, poolDir string, state State, poolSize int, opts
 	}
 	return "", "", fmt.Errorf("every worktree path this pool would create already exists (%d checked, %s through %s); treehouse only creates a worktree at a path it can own and never adopts an existing directory. List this repository's worktrees with 'git worktree list' in %s and see the README section on recovering missing pool state to decide what to do with them",
 		len(occupied), occupied[0], occupied[len(occupied)-1], repoRoot)
+}
+
+// reservedPathOwner names the slot already recorded at path, whose directory
+// may not exist yet. A call without a request ID sees only requested slots.
+func reservedPathOwner(state State, path string, keyed bool) string {
+	for _, wt := range state.Worktrees {
+		if (keyed || wt.Request != nil) && pathsOverlap(wt.Path, path) {
+			return wt.Name
+		}
+	}
+	return ""
 }
 
 func reclaimEmptySlotDirectory(path string) error {
@@ -654,7 +670,11 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 			}
 			if err := vcs.ResetWorktreeToRefWithSeededPaths(wt.Path, resetRef, head, true, seededPaths); err != nil {
 				if opts.request != nil {
-					// Only a crash may leave the reservation behind.
+					// Any other failure may have left files behind, even
+					// ignored ones that no later check would see.
+					if !errors.Is(err, vcs.ErrWorktreeLocked) {
+						return fmt.Errorf("reset failed, %s stays reserved for --request-id %q: %w", wt.Path, opts.request.ID, err)
+					}
 					state.Worktrees[i] = wt
 					if writeErr := persistState(poolDir, state); writeErr != nil {
 						return fmt.Errorf("reset failed, %s remains reserved: %w (state cleanup failed: %v)", wt.Path, err, writeErr)
@@ -738,7 +758,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 			}
 			if publishAfterHooks {
 				if opts.request != nil {
-					opts.request.Phase = "setup"
+					opts.request.beginSetup(wt.Path)
 				}
 				state.Worktrees[i].LeaseID = provisionalLeaseID
 				acquired = leaseInfoFromEntry(state.Worktrees[i], branch)
@@ -935,7 +955,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		entry = state.Worktrees[len(state.Worktrees)-1]
 		if publishAfterHooks {
 			if opts.request != nil {
-				opts.request.Phase = "setup"
+				opts.request.beginSetup(wtPath)
 			}
 			entry.LeaseID = provisionalLeaseID
 			state.Worktrees[len(state.Worktrees)-1] = entry
@@ -974,7 +994,7 @@ func finishSetup(poolDir string, acquired LeaseInfo, postCreate []string, opts a
 	if !opts.strictHooks {
 		hooks.Run(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr)
 	} else if err := hooks.RunStrict(postCreate, acquired.Path, opts.hookStdout, opts.hookStderr); err != nil {
-		return LeaseInfo{}, failedAcquisition(poolDir, acquired, err)
+		return LeaseInfo{}, failedAcquisition(poolDir, acquired, err, opts.request != nil)
 	}
 	return publishAcquisition(poolDir, acquired, opts)
 }
@@ -985,7 +1005,9 @@ func finishSetup(poolDir string, acquired LeaseInfo, postCreate []string, opts a
 type StrictHookError struct {
 	Path    string
 	LeaseID string
-	Err     error
+	// LeaseHolder is set for a request, whose lease ID outlives the quarantine.
+	LeaseHolder string
+	Err         error
 }
 
 func (e *StrictHookError) Error() string {
@@ -997,7 +1019,7 @@ func (e *StrictHookError) Unwrap() error { return e.Err }
 // failedAcquisition words a strict hook failure from the state as it is now:
 // while the hooks ran, the slot may have been returned and handed to someone
 // else, whom no release advice may point at.
-func failedAcquisition(poolDir string, held LeaseInfo, hookErr error) error {
+func failedAcquisition(poolDir string, held LeaseInfo, hookErr error, keyed bool) error {
 	stillHeld := false
 	if err := WithStateLock(poolDir, func() error {
 		state, err := ReadState(poolDir)
@@ -1012,7 +1034,14 @@ func failedAcquisition(poolDir string, held LeaseInfo, hookErr error) error {
 	if !stillHeld {
 		return fmt.Errorf("post_create hook %w\nreservation changed during post_create; %s is no longer held by this run, so leave it alone and check 'treehouse status'", hookErr, held.Path)
 	}
-	return &StrictHookError{Path: held.Path, LeaseID: held.LeaseID, Err: hookErr}
+	failed := &StrictHookError{Path: held.Path, LeaseID: held.LeaseID, Err: hookErr}
+	if keyed {
+		if procs, err := findProcessesInWorktree(held.Path); err != nil || len(procs) > 0 {
+			return fmt.Errorf("post_create hook %w\n%s stays reserved and is busy or cannot be scanned (processes: %v, error: %v); retry after they exit", hookErr, held.Path, procs, err)
+		}
+		failed.LeaseHolder = held.LeaseHolder
+	}
+	return failed
 }
 
 // heldReservation returns the slot only while it is still exactly the

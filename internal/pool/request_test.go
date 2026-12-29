@@ -184,3 +184,25 @@ func TestLeaseRequestWaitsForGit(t *testing.T) {
 		t.Fatalf("missed a live git: %v", err)
 	}
 }
+
+func TestLeaseRequestRefusesSharedPath(t *testing.T) {
+	repo, dir := setupRepo(t)
+	lease, err := getRequest(t, repo, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := ReadState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{lease.Path, strings.ToUpper(lease.Path), filepath.Join(lease.Path, "nested")} {
+		both := state
+		both.Worktrees = append(both.Worktrees[:1:1], WorktreeEntry{Name: "2", Path: path, Leased: true, LeaseID: "other"})
+		if err := WriteState(dir, both); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := getRequest(t, repo, dir); err == nil || !strings.Contains(err.Error(), "same path") {
+			t.Fatalf("shared %s: %v", path, err)
+		}
+	}
+}
