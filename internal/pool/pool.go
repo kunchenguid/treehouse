@@ -823,7 +823,7 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		if opts.branch != "" || opts.request != nil {
 			expectedCommit, err = vcs.BranchCommit(repoRoot, branch)
 			if err != nil {
-				return fmt.Errorf("failed to resolve base commit for branch %q: %w", opts.branch, err)
+				return fmt.Errorf("failed to resolve base commit for branch %q: %w", branch, err)
 			}
 		}
 

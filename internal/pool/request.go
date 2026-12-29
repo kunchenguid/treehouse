@@ -148,7 +148,7 @@ func resumeRequest(repoRoot, poolDir string, state State, wt *WorktreeEntry, opt
 	checkout := r.Phase == "checkout"
 	fresh := checkout && r.PreviousHead == ""
 	if registration := slotRegistration(wt.Path); !fresh && (registration == "" || registration != r.Registration) {
-		return stop("its Git worktree registration is missing or not the reserved one; run 'treehouse status' and inspect the slot")
+		return stop("its Git worktree registration is missing or not the reserved one (restoring the repository from a backup also changes it); run 'treehouse status' and inspect the slot")
 	}
 	if r.Phase == "complete" && wt.LeaseHolder == opts.leaseHolder && wt.SeedInventoryKnown {
 		return leaseInfoFromEntry(*wt, r.Base), false, nil
