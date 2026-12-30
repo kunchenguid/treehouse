@@ -32,10 +32,13 @@ type WorktreeEntry struct {
 	// false, so pre-lease state files keep today's behavior.
 	Leased bool `json:"leased,omitempty"`
 	// LeaseID is an immutable identity for one lease, or for the provisional
-	// reservation held while strict post_create hooks run. Other incomplete
+	// reservation held while strict post_create hooks run. A request ID reserves
+	// the final lease ID before checkout. Other incomplete
 	// acquisitions have none, nor do leases from a Treehouse version that
 	// predates lease IDs or from conservative recovery of a corrupt state file.
 	LeaseID string `json:"lease_id,omitempty"`
+	// Request is present only for an opt-in acquisition, through return.
+	Request *leaseRequestState `json:"request,omitempty"`
 	// LeaseHolder is an optional human-readable label for who holds the lease.
 	LeaseHolder string `json:"lease_holder,omitempty"`
 	// LeasedAt records when the lease was taken.
@@ -151,7 +154,7 @@ func ReadState(poolDir string) (State, error) {
 			wt.Leased = true
 			// An interrupted acquisition has a known cause and must not be
 			// mistaken for lost state or automatically released during recovery.
-			if wt.LeaseHolder != acquisitionIncompleteLeaseHolder {
+			if wt.Request == nil && wt.LeaseHolder != acquisitionIncompleteLeaseHolder {
 				wt.LeaseHolder = RecoveredLeaseHolder
 			}
 			wt.SeededPaths = nil
@@ -700,6 +703,17 @@ func createTempStateFile(dir, base string, perm os.FileMode) (*os.File, string, 
 }
 
 func WithStateLock(poolDir string, fn func() error) error {
+	return withPoolLock(poolDir, func() error {
+		if err := recoverQuarantinedEntries(poolDir); err != nil {
+			return err
+		}
+		return fn()
+	})
+}
+
+// A request lookup must see lost or corrupt state before automatic recovery
+// can discard its only evidence of an unmatched acquisition.
+func withPoolLock(poolDir string, fn func() error) error {
 	if err := os.MkdirAll(poolDir, 0755); err != nil {
 		return err
 	}
@@ -716,8 +730,5 @@ func WithStateLock(poolDir string, fn func() error) error {
 	}
 	defer unlockFile(f)
 
-	if err := recoverQuarantinedEntries(poolDir); err != nil {
-		return err
-	}
 	return fn()
 }

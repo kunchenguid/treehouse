@@ -356,6 +356,28 @@ func ValidateBranchName(repoRoot, branch string) error {
 	return gitvcs.ValidateBranchName(repoRoot, branch)
 }
 
+// AddWorktreeAtCommit is AddWorktree for a commit instead of a branch (Git only).
+func AddWorktreeAtCommit(repoRoot, path, commit string) error {
+	if backendFor(repoRoot).Name() != "git" {
+		return fmt.Errorf("adding a worktree at a commit requires the git backend")
+	}
+	return gitvcs.AddWorktreeAtCommit(repoRoot, path, commit)
+}
+
+// AddUnregisteredWorktree adds a detached Git worktree at commit, refusing a
+// path that is still registered.
+func AddUnregisteredWorktree(repoRoot, path, commit string) error {
+	if backendFor(repoRoot).Name() != "git" {
+		return fmt.Errorf("adding a worktree at a commit requires the git backend")
+	}
+	return gitvcs.AddUnregisteredWorktree(repoRoot, path, commit)
+}
+
+// SeedWorktreeKeepingFiles seeds a Git worktree without replacing files.
+func SeedWorktreeKeepingFiles(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
+	return gitvcs.SeedWorktreeKeepingFiles(repoRoot, worktreePath, manifest)
+}
+
 func BranchCommit(repoRoot, branch string) (string, error) {
 	if backendFor(repoRoot).Name() != "git" {
 		return "", fmt.Errorf("branch commit resolution requires the git backend")

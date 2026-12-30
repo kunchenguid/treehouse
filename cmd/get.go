@@ -22,6 +22,7 @@ import (
 var (
 	getLease        bool
 	getLeaseHolder  string
+	getRequestID    string
 	getBranch       string
 	getJSON         bool
 	getNoFetch      bool
@@ -49,6 +50,10 @@ absolute path to stdout; add --json for the lease identity and metadata. All
 banners go to stderr. A leased worktree is never handed out by a later get and
 never removed by prune, even with no process running inside it, until you release
 it with 'treehouse return <path>'.
+
+Pass --request-id <id> with --lease to retry the same Git acquisition in this
+pool. Keep the ID and options across attempts. Interrupted setup hooks may run
+again. A completed retry returns the original lease without resetting the slot.
 
 Worktrees are cut from the branch treehouse infers from the repository. Pass
 --base to cut this one from a different branch, or set base_branch in
@@ -94,6 +99,7 @@ filters make the pass skip conservatively.`,
 func init() {
 	getCmd.Flags().BoolVar(&getLease, "lease", false, "Durably lease a worktree without opening a subshell; print only its path to stdout")
 	getCmd.Flags().StringVar(&getLeaseHolder, "lease-holder", "", "Optional label recorded as the lease holder (defaults to $TREEHOUSE_LEASE_HOLDER)")
+	getCmd.Flags().StringVar(&getRequestID, "request-id", "", "Retry the same Git lease acquisition within this pool (requires --lease)")
 	getCmd.Flags().BoolVar(&getJSON, "json", false, "Print lease allocation as JSON (requires --lease)")
 	getCmd.Flags().BoolVar(&getNoFetch, "no-fetch", false, "Skip fetching origin before acquiring; use existing local refs")
 	getCmd.Flags().StringVarP(&getBranch, "branch", "b", "", "Create and check out a new Git branch at the acquired commit (fails if it already exists)")
@@ -111,6 +117,14 @@ func getRunE(cmd *cobra.Command, args []string) error {
 	}
 	if cmd.Flags().Changed("branch") && getBranch == "" {
 		return fmt.Errorf("--branch requires a non-empty branch name")
+	}
+	if cmd.Flags().Changed("request-id") {
+		if !getLease {
+			return fmt.Errorf("--request-id requires --lease")
+		}
+		if strings.TrimSpace(getRequestID) == "" {
+			return fmt.Errorf("--request-id requires a non-empty ID")
+		}
 	}
 	if getJSON && !getLease {
 		return fmt.Errorf("--json requires --lease")
@@ -302,9 +316,17 @@ func getLeaseRunE(repoRoot, poolDir string, cfg config.Config, options pool.Acqu
 		holder = os.Getenv("TREEHOUSE_LEASE_HOLDER")
 	}
 
+	if getRequestID != "" {
+		request, err := pool.BeginLeaseRequest(poolDir, getRequestID)
+		if err != nil {
+			return err
+		}
+		defer request.Close()
+		options.Request = request
+	}
 	lease, err := pool.AcquireLeaseInfoWithOptions(repoRoot, poolDir, cfg.MaxTrees, cfg.Hooks.PostCreate, holder, options)
 	if err != nil {
-		return withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg))
+		return withStuckRequestAdvice(withStrictHookAdvice(withMaxTreesAdvice(err, repoRoot, cfg)))
 	}
 
 	fmt.Fprintf(os.Stderr, "🌳 Leased worktree at %s. Run 'treehouse return %s' to release it.\n",
@@ -376,10 +398,30 @@ func withStrictHookAdvice(err error) error {
 	if !errors.As(err, &hookErr) {
 		return err
 	}
+	return fmt.Errorf("%w\nrelease it with:\n  %s", err, returnLeaseCommand(hookErr.LeaseID, hookErr.LeaseHolder, hookErr.Path))
+}
+
+const halfWrittenSlotAdvice = "If that cannot detach a half-written slot, run it again with --force, which discards every file in the slot without asking."
+
+func withStuckRequestAdvice(err error) error {
+	var stuck *pool.StuckRequestError
+	if !errors.As(err, &stuck) {
+		return err
+	}
+	err = fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.LeaseHolder, stuck.Path))
+	if stuck.FirstCheckout {
+		err = fmt.Errorf("%w\n%s", err, halfWrittenSlotAdvice)
+	}
+	return err
+}
+
+func returnLeaseCommand(leaseID, holder, path string) string {
+	if holder != "" {
+		leaseID += " --if-lease-holder " + quoteReturnPath(holder)
+	}
 	root := ""
 	if rootFlag != "" {
 		root = " --root " + quoteReturnPath(rootFlag)
 	}
-	return fmt.Errorf("%w\nrelease it with:\n  treehouse return --if-lease-id %s%s %s",
-		err, hookErr.LeaseID, root, quoteReturnPath(hookErr.Path))
+	return fmt.Sprintf("treehouse return --if-lease-id %s%s %s", leaseID, root, quoteReturnPath(path))
 }

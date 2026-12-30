@@ -55,6 +55,13 @@ path=$(treehouse get --lease)
 treehouse return "$path"
 ```
 
+For a Git job that may lose the response, choose a unique ID before the first
+attempt and run `treehouse get --lease --request-id "$job_id" --json`. Repeat
+the same command to recover the same path and lease ID until return. Interrupted
+setup hooks may run again. If a retry cannot prove that it is safe, for example
+because the first attempt was killed while Git was writing files, it stops, the
+slot stays reserved and a person may need to check and return it. See [retrying a lease](docs/reference.md#retrying-a-lease).
+
 ## What you get
 
 - **Ready at once** - dependencies and build cache are still there from last time.

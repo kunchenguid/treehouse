@@ -245,7 +245,20 @@ func isAncestor(repoRoot, a, b string) bool {
 // --detach no branch checkout rule applies, and git still refuses a non-empty
 // path or a locked registration.
 func AddWorktree(repoRoot, path, branch string) error {
-	_, err := runGit(repoRoot, "worktree", "add", "--force", "--detach", path, branchRef(repoRoot, branch))
+	return AddWorktreeAtCommit(repoRoot, path, branchRef(repoRoot, branch))
+}
+
+// AddWorktreeAtCommit is AddWorktree for an already resolved commit or ref.
+func AddWorktreeAtCommit(repoRoot, path, commit string) error {
+	_, err := runGit(repoRoot, "worktree", "add", "--force", "--detach", path, commit)
+	return err
+}
+
+// AddUnregisteredWorktree adds a detached worktree at commit. Unlike
+// AddWorktree it lets git refuse a path that is still registered: the missing
+// directory may have been moved away with its files.
+func AddUnregisteredWorktree(repoRoot, path, commit string) error {
+	_, err := runGit(repoRoot, "worktree", "add", "--detach", path, commit)
 	return err
 }
 
@@ -350,7 +363,13 @@ func SeedWorktree(repoRoot, worktreePath string, manifest []byte) error {
 // SeedWorktreeWithInventory returns the paths it copied so the pool can remove
 // them later without trusting mutable content in the acquired worktree.
 func SeedWorktreeWithInventory(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
-	return seedWorktreeWithInventory(repoRoot, worktreePath, nil, nil, "", manifest)
+	return seedWorktreeWithInventory(repoRoot, worktreePath, nil, nil, "", manifest, false)
+}
+
+// SeedWorktreeKeepingFiles is SeedWorktreeWithInventory, except that it accepts
+// an existing file with the same content and refuses to replace any other.
+func SeedWorktreeKeepingFiles(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
+	return seedWorktreeWithInventory(repoRoot, worktreePath, nil, nil, "", manifest, true)
 }
 
 func SeedWorktreeWithInventoryFromGitStore(repoRoot, worktreePath, gitDir, ref string, manifest []byte) ([]string, error) {
@@ -362,10 +381,10 @@ func SeedWorktreeWithInventoryFromGitStore(repoRoot, worktreePath, gitDir, ref s
 	if trackedOutput == nil {
 		trackedOutput = []byte{}
 	}
-	return seedWorktreeWithInventory(repoRoot, worktreePath, env, trackedOutput, ref, manifest)
+	return seedWorktreeWithInventory(repoRoot, worktreePath, env, trackedOutput, ref, manifest, false)
 }
 
-func seedWorktreeWithInventory(repoRoot, worktreePath string, gitEnv []string, trackedOutput []byte, manifestRef string, manifest []byte) ([]string, error) {
+func seedWorktreeWithInventory(repoRoot, worktreePath string, gitEnv []string, trackedOutput []byte, manifestRef string, manifest []byte, keepFiles bool) ([]string, error) {
 	selected, err := selectedSeedPathsEnv(repoRoot, worktreePath, gitEnv, manifestRef, manifest)
 	if err != nil || len(selected) == 0 {
 		return nil, err
@@ -481,6 +500,18 @@ func seedWorktreeWithInventory(repoRoot, worktreePath string, gitEnv []string, t
 			return failed(err)
 		}
 		dst, err := destinationRoot.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		if keepFiles && errors.Is(err, fs.ErrExist) {
+			info, err := destinationRoot.Lstat(rel)
+			var existing []byte
+			if err == nil && info.Mode().IsRegular() {
+				existing, err = destinationRoot.ReadFile(rel)
+			}
+			if err != nil || !info.Mode().IsRegular() || !bytes.Equal(existing, data) {
+				return failed(fmt.Errorf("refusing to replace existing seed destination %s", filepath.ToSlash(rel)))
+			}
+			copied = append(copied, filepath.ToSlash(rel))
+			continue
+		}
 		if errors.Is(err, fs.ErrExist) {
 			// A reused slot can hold an ignored file at a selected path that is
 			// not in its seed inventory, for example one local tooling wrote.
