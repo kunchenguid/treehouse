@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -522,6 +523,51 @@ func TestAcquireBranchCleanupFailureQuarantinesNewSlot(t *testing.T) {
 	}
 	if len(state.Worktrees) != 1 || !state.Worktrees[0].Leased || state.Worktrees[0].LeaseHolder != "quarantined: branch creation cleanup failed" {
 		t.Fatalf("failed cleanup was not quarantined: %#v", state.Worktrees)
+	}
+}
+
+func TestLeaseRequestBranchCleanupFailureKeepsRequest(t *testing.T) {
+	repoDir, poolDir := setupRepo(t)
+	oldRemoveWorktree := removeWorktree
+	removeWorktree = func(string, string) error { return errors.New("cleanup failed") }
+	t.Cleanup(func() { removeWorktree = oldRemoveWorktree })
+	oldCreateBranch := createBranch
+	createBranch = func(string, string) error { return errors.New("branch failed") }
+	t.Cleanup(func() { createBranch = oldCreateBranch })
+
+	acquire := func() error {
+		request, err := BeginLeaseRequest(poolDir, "build")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer request.Close()
+		_, err = AcquireLeaseInfoWithOptions(repoDir, poolDir, 2, nil, "worker", AcquireOptions{Request: request, Branch: "feature", SkipFetch: true})
+		return err
+	}
+	if err := acquire(); err == nil || !strings.Contains(err.Error(), "cleanup failed") {
+		t.Fatalf("first attempt error = %v, want cleanup failure", err)
+	}
+	before, err := ReadState(poolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.Worktrees) != 1 {
+		t.Fatalf("failed cleanup left %d slots, want 1", len(before.Worktrees))
+	}
+	slot := before.Worktrees[0]
+	if !slot.Leased || slot.LeaseHolder != "quarantined: branch creation cleanup failed" || slot.LeaseID == "" || slot.Request == nil || slot.Request.ID != "build" {
+		t.Fatalf("quarantined slot lost its request: %#v", slot)
+	}
+
+	if err := acquire(); err == nil {
+		t.Fatal("retry took a quarantined request")
+	}
+	after, err := ReadState(poolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(after, before) {
+		t.Fatalf("retry changed the pool: %#v, want %#v", after, before)
 	}
 }
 

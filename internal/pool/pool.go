@@ -919,7 +919,6 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 				}
 				if cleanupErr := removeWorktree(repoRoot, wtPath); cleanupErr != nil {
 					entry := &state.Worktrees[len(state.Worktrees)-1]
-					clearLease(entry)
 					entry.Leased = true
 					entry.LeaseHolder = "quarantined: branch creation cleanup failed"
 					entry.LeasedAt = time.Now()
