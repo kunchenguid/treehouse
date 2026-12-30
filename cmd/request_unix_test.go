@@ -335,11 +335,11 @@ func waitFor(t *testing.T, what string, done func() bool) {
 	}
 }
 
-func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
-	repo, home := setupTestRepo(t)
-	writeUserConfig(t, home, "max_trees = 1\n")
+// killFirstCheckout kills Git and Treehouse while Git writes the files of a new
+// slot, and returns that slot.
+func killFirstCheckout(t *testing.T, repo, home string, args []string) statusJSONResult {
+	t.Helper()
 	addFilter(t, repo, `kill -9 0`)
-	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
 	get := exec.Command(treehouseBin, args...)
 	get.Dir, get.Env = repo, buildEnv(home)
 	get.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -351,6 +351,14 @@ func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
 		t.Fatalf("want a partly written tree: %v", err)
 	}
 	gitCmd(t, repo, "config", "filter.stop.smudge", "cat")
+	return held
+}
+
+func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "max_trees = 1\n")
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	held := killFirstCheckout(t, repo, home, args)
 	out, stderr, code := runTreehouse(t, repo, home, nil, args...)
 	if code != ExitFailure || out != "" || !strings.Contains(stderr, returnLeaseCommand(held.LeaseID, held.LeaseHolder, held.Path)) {
 		t.Fatalf("half-written tree: %d %q %s", code, out, stderr)
@@ -370,6 +378,33 @@ func TestLeaseRequestRefusesHalfWrittenTree(t *testing.T) {
 	}
 	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", "--if-lease-id", held.LeaseID, "--if-lease-holder", held.LeaseHolder, held.Path); code != 0 {
 		t.Fatalf("advised return: %s", stderr)
+	}
+}
+
+// Git had no index yet, so only the --force step of the advice frees the slot.
+func TestLeaseRequestReleasesHalfWrittenTree(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, "max_trees = 1\n")
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	held := killFirstCheckout(t, repo, home, args)
+	refuseRetry(t, repo, home, args, returnLeaseCommand(held.LeaseID, held.LeaseHolder, held.Path)+
+		"\nIf that cannot detach a half-written slot, run it again with --force, which discards every file in the slot without asking.\n")
+	lock := strings.TrimSpace(gitCmd(t, held.Path, "rev-parse", "--path-format=absolute", "--git-path", "index.lock"))
+	if err := os.Remove(lock); err != nil {
+		t.Fatalf("want a stale index.lock: %v", err)
+	}
+	if _, stderr, code := runTreehouse(t, repo, home, nil, "return", "--force", "--if-lease-id", held.LeaseID, "--if-lease-holder", held.LeaseHolder, held.Path); code != 0 {
+		t.Fatalf("advised return with --force: %s", stderr)
+	}
+	if freed := requestSlots(t, repo, home)[0]; freed.LeaseID != "" || freed.Status != "available" {
+		t.Fatalf("slot not freed: %+v", freed)
+	}
+	lease := requestLease(t, repo, home, args[4:]...)
+	if lease.Path != held.Path || lease.LeaseID == held.LeaseID {
+		t.Fatalf("new request %+v after %+v", lease, held)
+	}
+	if data, err := os.ReadFile(filepath.Join(lease.Path, "z.txt")); err != nil || string(data) != "last\n" {
+		t.Fatalf("incomplete slot: %q %v", data, err)
 	}
 }
 
@@ -424,8 +459,9 @@ func TestLeaseRequestKilledReuse(t *testing.T) {
 				t.Fatalf("not reserved: %+v", held)
 			}
 			if tc.refuse {
-				if out, stderr, code := runTreehouse(t, repo, home, nil, args...); code != ExitFailure || out != "" || !strings.Contains(stderr, "cannot resume") {
-					t.Fatalf("unsafe reset: %d %q %s", code, out, stderr)
+				stderr := refuseRetry(t, repo, home, args, "cannot resume")
+				if advice := returnLeaseCommand(held.LeaseID, held.LeaseHolder, held.Path); !strings.HasSuffix(strings.TrimSpace(stderr), advice) {
+					t.Fatalf("a reused slot can be detached, so the message must end with %q: %s", advice, stderr)
 				}
 				if data, err := os.ReadFile(cache); tc.ignored && (err != nil || string(data) != "warm") {
 					t.Fatalf("lost ignored file: %q %v", data, err)

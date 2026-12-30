@@ -401,12 +401,18 @@ func withStrictHookAdvice(err error) error {
 	return fmt.Errorf("%w\nrelease it with:\n  %s", err, returnLeaseCommand(hookErr.LeaseID, hookErr.LeaseHolder, hookErr.Path))
 }
 
+const halfWrittenSlotAdvice = "If that cannot detach a half-written slot, run it again with --force, which discards every file in the slot without asking."
+
 func withStuckRequestAdvice(err error) error {
 	var stuck *pool.StuckRequestError
 	if !errors.As(err, &stuck) {
 		return err
 	}
-	return fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.LeaseHolder, stuck.Path))
+	err = fmt.Errorf("%w\nthe slot stays reserved. To give up this request, check the slot for work to keep, then run:\n  %s", err, returnLeaseCommand(stuck.LeaseID, stuck.LeaseHolder, stuck.Path))
+	if stuck.FirstCheckout {
+		err = fmt.Errorf("%w\n%s", err, halfWrittenSlotAdvice)
+	}
+	return err
 }
 
 func returnLeaseCommand(leaseID, holder, path string) string {

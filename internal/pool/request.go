@@ -68,7 +68,10 @@ type StuckRequestError struct {
 	Path        string
 	LeaseID     string
 	LeaseHolder string
-	Err         error
+	// FirstCheckout means the slot's first checkout did not finish, so Git may
+	// not have written an index and a plain return cannot detach it.
+	FirstCheckout bool
+	Err           error
 }
 
 func (e *StuckRequestError) Error() string { return e.Err.Error() }
@@ -177,7 +180,7 @@ func resumeRequest(repoRoot, poolDir string, state State, wt *WorktreeEntry, opt
 	// Only an incomplete request whose slot was just found idle gets here.
 	refuse := func(reason string) (LeaseInfo, bool, error) {
 		_, _, err := stop(reason)
-		return LeaseInfo{}, false, &StuckRequestError{Path: wt.Path, LeaseID: wt.LeaseID, LeaseHolder: wt.LeaseHolder, Err: err}
+		return LeaseInfo{}, false, &StuckRequestError{Path: wt.Path, LeaseID: wt.LeaseID, LeaseHolder: wt.LeaseHolder, FirstCheckout: fresh, Err: err}
 	}
 	if fresh && opts.apfsSharing {
 		return refuse("cannot verify file sharing")
