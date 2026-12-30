@@ -222,6 +222,49 @@ func TestLeaseRequestKilledBeforeSlotExists(t *testing.T) {
 	}
 }
 
+// The base can move between the reservation and the first worktree add.
+func TestLeaseRequestBaseMovesBeforeAdd(t *testing.T) {
+	repo, home := setupTestRepo(t)
+	writeUserConfig(t, home, `max_trees = 1
+base_branch = "main"
+[hooks]
+post_create = ['if [ ! -e "$HOME/entered" ]; then touch "$HOME/entered"; kill -9 0; fi']
+`)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := gitCmd(t, repo, "rev-parse", "HEAD")
+	tree := strings.TrimSpace(gitCmd(t, repo, "rev-parse", "HEAD^{tree}"))
+	later := strings.TrimSpace(gitCmd(t, repo, "commit-tree", tree, "-p", "HEAD", "-m", "later"))
+	bin := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" worktree add \"*) '%s' -C '%s' update-ref refs/remotes/origin/main %s;; esac\nexec '%s' \"$@\"\n", git, repo, later, git)
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"get", "--lease", "--json", "--no-fetch", "--request-id", "job"}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	get := exec.CommandContext(ctx, treehouseBin, args...)
+	get.Dir, get.Env = repo, buildEnv(home, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	get.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	get.WaitDelay = 2 * time.Second
+	out, err := get.CombinedOutput()
+	if _, statErr := os.Stat(filepath.Join(home, "entered")); err == nil || ctx.Err() != nil || statErr != nil {
+		t.Fatalf("get was not killed in post_create: %v %s", err, out)
+	}
+	if head := strings.TrimSpace(gitCmd(t, repo, "rev-parse", "origin/main")); head != later {
+		t.Fatalf("base did not move: %s", head)
+	}
+	held := requestSlots(t, repo, home)[0]
+	if head := gitCmd(t, held.Path, "rev-parse", "HEAD"); head != commit {
+		t.Errorf("HEAD %s, want the recorded %s", head, commit)
+	}
+	if lease := requestLease(t, repo, home, args[4:]...); lease.Path != held.Path || lease.LeaseID != held.LeaseID {
+		t.Fatalf("retry %+v after %+v", lease, held)
+	}
+}
+
 // addFilter commits a file whose checkout runs script as a smudge filter.
 func addFilter(t *testing.T, repo, script string) {
 	t.Helper()
@@ -476,9 +519,9 @@ func TestLeaseRequestRefusesOtherPoolsSlot(t *testing.T) {
 // it being the reserved one.
 func TestLeaseRequestRefusesReplacedWorktree(t *testing.T) {
 	for _, tc := range []struct {
-		name            string
-		complete, moved bool
-	}{{name: "reuse moved", moved: true}, {name: "reuse removed"}, {name: "complete removed", complete: true}} {
+		name                    string
+		complete, moved, copied bool
+	}{{name: "reuse moved", moved: true}, {name: "reuse removed"}, {name: "complete removed", complete: true}, {name: "complete moved and copied back", complete: true, moved: true, copied: true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, home := setupTestRepo(t)
 			writeUserConfig(t, home, "max_trees = 1\n")
@@ -493,17 +536,45 @@ func TestLeaseRequestRefusesReplacedWorktree(t *testing.T) {
 				gitCmd(t, repo, "commit", "-am", "ahead")
 				killGetAt(t, repo, home, "extensions.refStorage", false, args...)
 			}
+			if tc.copied {
+				if err := os.CopyFS(slot+"-copy", os.DirFS(slot)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.moved {
 				gitCmd(t, repo, "worktree", "move", slot, slot+"-moved")
 			} else {
 				gitCmd(t, repo, "worktree", "remove", "--force", slot)
 			}
-			gitCmd(t, repo, "worktree", "add", "--detach", slot, old)
+			if tc.copied {
+				if err := os.Rename(slot+"-copy", slot); err != nil {
+					t.Fatal(err)
+				}
+				writeFiles(t, slot, map[string]string{"README.md": "copy"})
+				writeFiles(t, slot+"-moved", map[string]string{"README.md": "moved"})
+			} else {
+				gitCmd(t, repo, "worktree", "add", "--detach", slot, old)
+			}
+			statePath := filepath.Join(filepath.Dir(filepath.Dir(slot)), "treehouse-state.json")
+			before, err := os.ReadFile(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if stderr := refuseRetry(t, repo, home, args, "registration"); strings.Contains(stderr, "treehouse return") {
 				t.Fatalf("suggested releasing another worktree: %s", stderr)
 			}
 			if head := strings.TrimSpace(gitCmd(t, slot, "rev-parse", "HEAD")); head != old {
 				t.Fatalf("reset another worktree to %s", head)
+			}
+			if after, err := os.ReadFile(statePath); err != nil || !bytes.Equal(after, before) {
+				t.Fatalf("pool state changed: %v\n%s\nwas\n%s", err, after, before)
+			}
+			if tc.copied {
+				for dir, want := range map[string]string{slot: "copy", slot + "-moved": "moved"} {
+					if data, err := os.ReadFile(filepath.Join(dir, "README.md")); err != nil || string(data) != want {
+						t.Fatalf("%s: %q %v", dir, data, err)
+					}
+				}
 			}
 		})
 	}

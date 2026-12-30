@@ -245,7 +245,12 @@ func isAncestor(repoRoot, a, b string) bool {
 // --detach no branch checkout rule applies, and git still refuses a non-empty
 // path or a locked registration.
 func AddWorktree(repoRoot, path, branch string) error {
-	_, err := runGit(repoRoot, "worktree", "add", "--force", "--detach", path, branchRef(repoRoot, branch))
+	return AddWorktreeAtCommit(repoRoot, path, branchRef(repoRoot, branch))
+}
+
+// AddWorktreeAtCommit is AddWorktree for an already resolved commit or ref.
+func AddWorktreeAtCommit(repoRoot, path, commit string) error {
+	_, err := runGit(repoRoot, "worktree", "add", "--force", "--detach", path, commit)
 	return err
 }
 

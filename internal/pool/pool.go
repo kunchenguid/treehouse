@@ -846,7 +846,13 @@ func acquire(repoRoot, poolDir string, poolSize int, postCreate []string, opts a
 		if err := persistState(poolDir, state); err != nil {
 			return err
 		}
-		if err := vcs.AddWorktree(repoRoot, wtPath, branch); err != nil {
+		if opts.request != nil {
+			// The base may have moved since the commit was recorded.
+			err = vcs.AddWorktreeAtCommit(repoRoot, wtPath, expectedCommit)
+		} else {
+			err = vcs.AddWorktree(repoRoot, wtPath, branch)
+		}
+		if err != nil {
 			if _, statErr := os.Lstat(wtPath); os.IsNotExist(statErr) {
 				state.Worktrees = state.Worktrees[:len(state.Worktrees)-1]
 				if writeErr := WriteState(poolDir, state); writeErr != nil {
