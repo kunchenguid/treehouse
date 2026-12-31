@@ -1,6 +1,11 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,6 +100,115 @@ exit 42
 			asset := releaseURL + "download/" + tc.version + "/treehouse-v" + strings.TrimPrefix(tc.version, "v") + "-linux-amd64.tar.gz"
 			if exitErr.ExitCode() != 42 || len(requests) != 2 || !strings.HasPrefix(requests[1], "-fsSL "+asset+" -o ") {
 				t.Fatalf("expected versioned asset request %s, got exit %d:\n%s\n%s", asset, exitErr.ExitCode(), data, output)
+			}
+		})
+	}
+}
+
+// The installer must install only an archive that matches the release's
+// checksums.txt. curl serves local files and sudo always refuses, so nothing
+// outside the temporary HOME is touched.
+func TestInstallScriptVerifiesChecksum(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell installer")
+	}
+	script, err := os.ReadFile(filepath.Join("docs", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const binary = "new treehouse"
+	var archive bytes.Buffer
+	gz := gzip.NewWriter(&archive)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "treehouse", Mode: 0o755, Size: int64(len(binary))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(binary)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const asset = "treehouse-v3.1.8-linux-amd64.tar.gz"
+	const otherAsset = "treehouse-v3.1.8-linux-arm64.tar.gz"
+	sum := fmt.Sprintf("%x", sha256.Sum256(archive.Bytes()))
+	otherSum := strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		name, checksums string // empty checksums: checksums.txt is not published
+		installed       bool
+	}{
+		{name: "match", checksums: otherSum + "  " + otherAsset + "\n" + sum + "  " + asset + "\n", installed: true},
+		{name: "mismatch", checksums: sum + "  " + otherAsset + "\n" + otherSum + "  " + asset + "\n"},
+		{name: "archive not listed", checksums: sum + "  " + otherAsset + "\n"},
+		{name: "checksums.txt missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			bin := filepath.Join(home, "bin")
+			release := filepath.Join(home, "release")
+			installDir := filepath.Join(home, ".local", "bin")
+			installed := filepath.Join(installDir, "treehouse")
+			for _, dir := range []string{bin, release, installDir} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			files := map[string]string{
+				installed:                     "old treehouse",
+				filepath.Join(release, asset): archive.String(),
+				filepath.Join(bin, "sudo"):    "#!/bin/sh\nexit 99\n",
+				filepath.Join(bin, "uname"):   "#!/bin/sh\ncase \"$1\" in -s) echo Linux ;; -m) echo x86_64 ;; *) exit 99 ;; esac\n",
+				filepath.Join(bin, "curl"): `#!/bin/sh
+prev= url= out=
+for arg; do
+  [ "$prev" != -o ] || out="$arg"
+  case "$arg" in https://*) url="$arg" ;; esac
+  prev="$arg"
+done
+base=https://github.com/kunchenguid/treehouse/releases
+case "$url" in
+  "$base/latest") printf '%s' "$base/tag/v3.1.8" ;;
+  "$base/download/v3.1.8/"*) cp "$HOME/release/${url##*/}" "$out" 2>/dev/null || exit 22 ;;
+  *) exit 99 ;;
+esac
+`,
+			}
+			if tc.checksums != "" {
+				files[filepath.Join(release, "checksums.txt")] = tc.checksums
+			}
+			for path, content := range files {
+				if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("TMPDIR", home)
+			t.Setenv("PATH", strings.Join([]string{bin, installDir, os.Getenv("PATH")}, string(os.PathListSeparator)))
+
+			// Pipe the script in, as the documented `curl ... | sh` does.
+			cmd := exec.Command("sh")
+			cmd.Stdin = bytes.NewReader(script)
+			output, runErr := cmd.CombinedOutput()
+			got, err := os.ReadFile(installed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.installed {
+				if runErr != nil || string(got) != binary {
+					t.Fatalf("verified archive must install: err = %v, installed %q\n%s", runErr, got, output)
+				}
+				return
+			}
+			if runErr == nil || string(got) != "old treehouse" {
+				t.Fatalf("unverified archive must not install: err = %v, installed %q\n%s", runErr, got, output)
+			}
+			if !strings.Contains(strings.ToLower(string(output)), "checksum") {
+				t.Fatalf("refusal must name the checksum: %v\n%s", runErr, output)
 			}
 		})
 	}
