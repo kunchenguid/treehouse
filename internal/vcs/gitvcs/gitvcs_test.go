@@ -626,6 +626,83 @@ func TestResetWorktreeToRefDiscardsDirtyWithoutRequireClean(t *testing.T) {
 	}
 }
 
+func TestForceResetWorktreeRemovesNestedRepoAndPreservesSubmoduleAndIgnored(t *testing.T) {
+	base := t.TempDir()
+	subSrc := filepath.Join(base, "sub-src")
+	initRepoWithFormat(t, subSrc, "")
+
+	repoDir := filepath.Join(base, "repo")
+	initRepoWithFormat(t, repoDir, "")
+	if err := os.WriteFile(filepath.Join(repoDir, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, repoDir, "add", ".gitignore")
+	mustGit(t, repoDir, "commit", "-m", "add gitignore")
+	mustGit(t, repoDir, "-c", "protocol.file.allow=always", "submodule", "add", subSrc, "sub")
+	mustGit(t, repoDir, "commit", "-m", "add submodule")
+
+	wtPath := filepath.Join(base, "worktree")
+	mustGit(t, repoDir, "worktree", "add", "--detach", wtPath, "main")
+	mustGit(t, wtPath, "-c", "protocol.file.allow=always", "submodule", "update", "--init")
+
+	nestedRepo := filepath.Join(wtPath, "nested-repo")
+	initRepoWithFormat(t, nestedRepo, "")
+	ignoredFile := filepath.Join(wtPath, "ignored.log")
+	if err := os.WriteFile(ignoredFile, []byte("keep ignored\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scratchFile := filepath.Join(wtPath, "scratch.txt")
+	if err := os.WriteFile(scratchFile, []byte("discard\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Plain reset keeps -fd: removes normal untracked files, preserves nested repo,
+	// tracked submodule, and ignored files.
+	if err := ResetWorktreeWithSeededPaths(wtPath, "main", nil); err != nil {
+		t.Fatalf("ResetWorktreeWithSeededPaths: %v", err)
+	}
+	if _, err := os.Stat(scratchFile); !os.IsNotExist(err) {
+		t.Fatal("expected plain reset to remove normal untracked file")
+	}
+	if _, err := os.Stat(filepath.Join(nestedRepo, "README.md")); err != nil {
+		t.Fatalf("expected plain reset to preserve untracked nested repo: %v", err)
+	}
+	if _, err := os.Stat(ignoredFile); err != nil {
+		t.Fatalf("expected plain reset to preserve ignored file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, "sub", "README.md")); err != nil {
+		t.Fatalf("expected plain reset to preserve tracked submodule: %v", err)
+	}
+
+	// Forced reset uses -ffd: removes untracked nested repo and normal untracked files,
+	// while still preserving ignored files and tracked submodules.
+	if err := os.WriteFile(scratchFile, []byte("discard again\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ForceResetWorktreeWithSeededPaths(wtPath, "main", nil); err != nil {
+		t.Fatalf("ForceResetWorktreeWithSeededPaths: %v", err)
+	}
+	if _, err := os.Stat(nestedRepo); !os.IsNotExist(err) {
+		t.Fatalf("expected forced reset to remove untracked nested repo, stat err=%v", err)
+	}
+	if _, err := os.Stat(scratchFile); !os.IsNotExist(err) {
+		t.Fatal("expected forced reset to remove normal untracked file")
+	}
+	if _, err := os.Stat(ignoredFile); err != nil {
+		t.Fatalf("expected forced reset to preserve ignored file (no -x): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, "sub", "README.md")); err != nil {
+		t.Fatalf("expected forced reset to preserve tracked submodule: %v", err)
+	}
+	dirty, err := IsDirty(wtPath)
+	if err != nil {
+		t.Fatalf("IsDirty: %v", err)
+	}
+	if dirty {
+		t.Fatal("expected worktree to be clean after forced reset")
+	}
+}
+
 func setupSafeResetWorktree(t *testing.T, initFlag string) (wtPath, resetRef, head string) {
 	t.Helper()
 	base := t.TempDir()

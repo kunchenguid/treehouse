@@ -4783,6 +4783,7 @@ func TestReleasePreconditions_LeaseIdentityAndAbsenceAreSeparatePredicates(t *te
 		{"empty identity is not a lease", ReleasePreconditions{ExpectedLeaseID: &empty}},
 		{"identity and absence together", ReleasePreconditions{ExpectedLeaseID: &lease.LeaseID, RequireUnleased: true}},
 		{"holder and absence together", ReleasePreconditions{ExpectedLeaseHolder: &holder, RequireUnleased: true}},
+		{"clean and nested-repo removal together", ReleasePreconditions{RequireClean: true, RemoveNestedRepos: true}},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {

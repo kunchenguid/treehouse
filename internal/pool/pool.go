@@ -1250,6 +1250,11 @@ type ReleasePreconditions struct {
 	// beforeReset: terminating processes or detaching HEAD is exactly what it
 	// must not do.
 	RequireClean bool
+	// RemoveNestedRepos opts into removing untracked nested git repositories
+	// (`git clean -ffd`) during reset. Only explicit `return --force` sets it;
+	// plain return and reuse keep `-fd` so unrequested callers never become
+	// more destructive.
+	RemoveNestedRepos bool
 }
 
 // CleanBlocker names what stopped a RequireClean release. The values are a
@@ -1539,7 +1544,11 @@ func ReleaseConditional(poolDir, worktreePath, baseBranch string, preconditions 
 		}
 		warnUntrustedSeedInventory(wt)
 		if !markerless {
-			if err := vcs.ResetWorktreeWithSeededPaths(worktreePath, branch, seededPaths); err != nil {
+			reset := vcs.ResetWorktreeWithSeededPaths
+			if preconditions.RemoveNestedRepos {
+				reset = vcs.ForceResetWorktreeWithSeededPaths
+			}
+			if err := reset(worktreePath, branch, seededPaths); err != nil {
 				// The base resolved when the caller checked it but not now (it
 				// was deleted in between). Park on the default rather than
 				// strand the reservation with the processes already killed.
@@ -1547,7 +1556,7 @@ func ReleaseConditional(poolDir, worktreePath, baseBranch string, preconditions 
 					return err
 				}
 				fmt.Fprintf(os.Stderr, "🌳 Warning: cannot park the worktree on %q (%v); using %s instead.\n", branch, err, fallback)
-				if err := vcs.ResetWorktreeWithSeededPaths(worktreePath, fallback, seededPaths); err != nil {
+				if err := reset(worktreePath, fallback, seededPaths); err != nil {
 					return err
 				}
 				branch = fallback
@@ -1588,6 +1597,9 @@ func (p ReleasePreconditions) check() error {
 	}
 	if p.ExpectedLeaseID != nil && *p.ExpectedLeaseID == "" {
 		return fmt.Errorf("%w: the empty string is not a lease identity; use RequireUnleased to require that the worktree carries no lease", ErrInvalidReleasePreconditions)
+	}
+	if p.RequireClean && p.RemoveNestedRepos {
+		return fmt.Errorf("%w: RequireClean cannot be combined with RemoveNestedRepos", ErrInvalidReleasePreconditions)
 	}
 	return nil
 }

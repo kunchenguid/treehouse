@@ -136,6 +136,7 @@ It cannot be combined with --force or --all.`,
 			preconditions.ExpectedLeaseHolder = &returnIfLeaseHolder
 		}
 		preconditions.RequireClean = returnIfClean
+		preconditions.RemoveNestedRepos = returnForce
 		err = releaseWorktree(target, preconditions)
 		var notClean *pool.NotCleanError
 		if errors.As(err, &notClean) {
@@ -338,7 +339,9 @@ func returnHeldWorktrees() error {
 	var aborted, failed, skipped []string
 	for _, wt := range targets {
 		fmt.Fprintf(os.Stderr, "🌳 Returning %s (%s) at %s\n", wt.Name, wt.Status, ui.PrettyPath(wt.Path))
-		err := releaseWorktree(returnTarget{path: wt.Path, poolDir: poolDir}, bulkReturnPreconditions(wt))
+		preconditions := bulkReturnPreconditions(wt)
+		preconditions.RemoveNestedRepos = returnForce
+		err := releaseWorktree(returnTarget{path: wt.Path, poolDir: poolDir}, preconditions)
 		switch {
 		case err == nil:
 			returned++

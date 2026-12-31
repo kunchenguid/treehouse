@@ -493,6 +493,7 @@ func TestDestructiveWrappersRefuseMarkerlessPath(t *testing.T) {
 	}{
 		{"ResetWorktree", func() error { return ResetWorktree(slot, "main") }},
 		{"ResetWorktreeWithSeededPaths", func() error { return ResetWorktreeWithSeededPaths(slot, "main", nil) }},
+		{"ForceResetWorktreeWithSeededPaths", func() error { return ForceResetWorktreeWithSeededPaths(slot, "main", nil) }},
 		{"ResetWorktreeToRef", func() error { return ResetWorktreeToRef(slot, "main", "", true) }},
 		{"ResetWorktreeToRefWithSeededPaths", func() error {
 			return ResetWorktreeToRefWithSeededPaths(slot, "main", "", true, nil)

@@ -824,6 +824,17 @@ func ResetWorktree(worktreePath, branch string) error {
 // ResetWorktreeWithSeededPaths resolves the branch once, records the current
 // HEAD, then performs the same guarded reset used by pool reuse.
 func ResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []string) error {
+	return resetWorktreeBranchWithSeededPaths(worktreePath, branch, seededPaths, false)
+}
+
+// ForceResetWorktreeWithSeededPaths performs ResetWorktreeWithSeededPaths and
+// also removes untracked nested git repositories (git clean -ffd). Only
+// explicit `return --force` callers should use this.
+func ForceResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []string) error {
+	return resetWorktreeBranchWithSeededPaths(worktreePath, branch, seededPaths, true)
+}
+
+func resetWorktreeBranchWithSeededPaths(worktreePath, branch string, seededPaths []string, removeNestedRepos bool) error {
 	ref, err := resolveResetRef(worktreePath, branch)
 	if err != nil {
 		return err
@@ -832,7 +843,7 @@ func ResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []str
 	if err != nil {
 		return err
 	}
-	return ResetWorktreeToRefWithSeededPaths(worktreePath, ref, head, false, seededPaths)
+	return resetWorktreeToRef(worktreePath, ref, head, false, seededPaths, true, removeNestedRepos, nil)
 }
 
 // ResetWorktreeToRef resets worktreePath to an already resolved commit.
@@ -847,19 +858,19 @@ func ResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []str
 // is updated with read-tree/clean, which do not need the lock; see lockHead
 // for how HEAD itself is committed.
 func ResetWorktreeToRef(worktreePath, ref, expectedHead string, requireClean bool) error {
-	return resetWorktreeToRef(worktreePath, ref, expectedHead, requireClean, nil, false, nil)
+	return resetWorktreeToRef(worktreePath, ref, expectedHead, requireClean, nil, false, false, nil)
 }
 
 // ResetWorktreeToRefWithSeededPaths removes the pool's trusted seed inventory
 // before restoring tracked content. A nil inventory does not authorize any
 // ignored-file deletion.
 func ResetWorktreeToRefWithSeededPaths(worktreePath, ref, expectedHead string, requireClean bool, seededPaths []string) error {
-	return resetWorktreeToRef(worktreePath, ref, expectedHead, requireClean, seededPaths, true, nil)
+	return resetWorktreeToRef(worktreePath, ref, expectedHead, requireClean, seededPaths, true, false, nil)
 }
 
 // resetWorktreeToRef runs verify, when non-nil, after HEAD is locked and
 // compared and before anything is removed or rewritten.
-func resetWorktreeToRef(worktreePath, ref, expectedHead string, requireClean bool, seededPaths []string, cleanSeeds bool, verify func() error) error {
+func resetWorktreeToRef(worktreePath, ref, expectedHead string, requireClean bool, seededPaths []string, cleanSeeds, removeNestedRepos bool, verify func() error) error {
 	if !isCommitID(expectedHead) || !isCommitID(ref) {
 		return fmt.Errorf("worktree reset requires resolved commit IDs")
 	}
@@ -935,7 +946,11 @@ func resetWorktreeToRef(worktreePath, ref, expectedHead string, requireClean boo
 	if _, err := runGit(worktreePath, "read-tree", "--reset", "-u", ref); err != nil {
 		return rollback("read-tree reset", err)
 	}
-	if _, err := runGit(worktreePath, "clean", "-fd"); err != nil {
+	cleanFlags := "-fd"
+	if removeNestedRepos {
+		cleanFlags = "-ffd"
+	}
+	if _, err := runGit(worktreePath, "clean", cleanFlags); err != nil {
 		return rollback("git clean", err)
 	}
 	if err := commitHeadMove(move); err != nil {
@@ -1764,7 +1779,7 @@ func IsCommitLanded(worktreePath, commit, base string) bool {
 // requireClean, plus verify, run under HEAD's lock immediately before anything
 // is removed or rewritten.
 func ResetWorktreeToRefVerified(worktreePath, ref, expectedHead string, seededPaths []string, verify func() error) error {
-	return resetWorktreeToRef(worktreePath, ref, expectedHead, true, seededPaths, true, verify)
+	return resetWorktreeToRef(worktreePath, ref, expectedHead, true, seededPaths, true, false, verify)
 }
 
 // IsOriginAccessError reports whether err reads like a failure to reach or
