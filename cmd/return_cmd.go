@@ -136,6 +136,7 @@ It cannot be combined with --force or --all.`,
 			preconditions.ExpectedLeaseHolder = &returnIfLeaseHolder
 		}
 		preconditions.RequireClean = returnIfClean
+		preconditions.RemoveNestedRepos = returnForce
 		err = releaseWorktree(target, preconditions)
 		var notClean *pool.NotCleanError
 		if errors.As(err, &notClean) {
@@ -169,7 +170,7 @@ It cannot be combined with --force or --all.`,
 }
 
 func init() {
-	returnCmd.Flags().BoolVar(&returnForce, "force", false, "Clean, reset, and return without prompting")
+	returnCmd.Flags().BoolVar(&returnForce, "force", false, "Clean, reset, and return without prompting; also deletes untracked nested Git repositories")
 	returnCmd.Flags().BoolVar(&returnAll, "all", false, "Return every held worktree in this repository's pool (leaves alone slots nobody holds)")
 	returnCmd.Flags().StringVar(&returnIfLeaseID, "if-lease-id", "", "Return only if the current lease has this identity")
 	returnCmd.Flags().StringVar(&returnIfLeaseHolder, "if-lease-holder", "", "Return only if the current lease has this holder")
@@ -338,7 +339,9 @@ func returnHeldWorktrees() error {
 	var aborted, failed, skipped []string
 	for _, wt := range targets {
 		fmt.Fprintf(os.Stderr, "🌳 Returning %s (%s) at %s\n", wt.Name, wt.Status, ui.PrettyPath(wt.Path))
-		err := releaseWorktree(returnTarget{path: wt.Path, poolDir: poolDir}, bulkReturnPreconditions(wt))
+		preconditions := bulkReturnPreconditions(wt)
+		preconditions.RemoveNestedRepos = returnForce
+		err := releaseWorktree(returnTarget{path: wt.Path, poolDir: poolDir}, preconditions)
 		switch {
 		case err == nil:
 			returned++

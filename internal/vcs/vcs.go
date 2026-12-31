@@ -578,6 +578,20 @@ func ResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []str
 	return b.ResetWorktreeWithSeededPaths(worktreePath, branch, seededPaths)
 }
 
+// ForceResetWorktreeWithSeededPaths resets after removing trusted seeded files
+// and, on Git worktrees, also removes untracked nested repositories (`-ffd`).
+// Only explicit `return --force` callers should use this.
+func ForceResetWorktreeWithSeededPaths(worktreePath, branch string, seededPaths []string) error {
+	b, err := destructiveBackendForWorktree(worktreePath)
+	if err != nil {
+		return err
+	}
+	if _, ok := b.(*gitvcs.Backend); ok {
+		return gitvcs.ForceResetWorktreeWithSeededPaths(worktreePath, branch, seededPaths)
+	}
+	return b.ResetWorktreeWithSeededPaths(worktreePath, branch, seededPaths)
+}
+
 // SeedWorktree delegates to Backend.SeedWorktree with the supplied manifest.
 func SeedWorktree(repoRoot, worktreePath string, manifest []byte) ([]string, error) {
 	return backendFor(repoRoot).SeedWorktree(repoRoot, worktreePath, manifest)
