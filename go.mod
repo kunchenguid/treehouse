@@ -2,6 +2,8 @@ module github.com/kunchenguid/treehouse/v3
 
 go 1.25.5
 
+toolchain go1.27.5
+
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/fatih/color v1.18.0
