@@ -109,17 +109,8 @@ exit 42
 // checksums.txt. curl serves local files and sudo always refuses, so nothing
 // outside the temporary HOME is touched.
 func TestInstallScriptVerifiesChecksum(t *testing.T) {
-	sh, err := exec.LookPath("sh")
 	if runtime.GOOS == "windows" {
-		// Git for Windows ships a POSIX sh that is usually not on PATH.
-		var execPath []byte
-		if execPath, err = exec.Command("git", "--exec-path").Output(); err == nil {
-			sh = filepath.Join(strings.TrimSpace(string(execPath)), "..", "..", "..", "usr", "bin", "sh.exe")
-			_, err = os.Stat(sh)
-		}
-	}
-	if err != nil {
-		t.Skipf("POSIX sh not available: %v", err)
+		t.Skip("POSIX shell installer")
 	}
 	script, err := os.ReadFile(filepath.Join("docs", "install.sh"))
 	if err != nil {
@@ -197,11 +188,11 @@ esac
 			}
 			t.Setenv("HOME", home)
 			t.Setenv("TMPDIR", home)
-			t.Setenv("PATH", strings.Join([]string{bin, installDir, filepath.Dir(sh), os.Getenv("PATH")}, string(os.PathListSeparator)))
+			t.Setenv("PATH", strings.Join([]string{bin, installDir, os.Getenv("PATH")}, string(os.PathListSeparator)))
 
 			// Pipe the script in, as the documented `curl ... | sh` does.
-			cmd := exec.Command(sh)
-			cmd.Stdin = strings.NewReader(strings.ReplaceAll(string(script), "\r\n", "\n"))
+			cmd := exec.Command("sh")
+			cmd.Stdin = bytes.NewReader(script)
 			output, runErr := cmd.CombinedOutput()
 			got, err := os.ReadFile(installed)
 			if err != nil {
