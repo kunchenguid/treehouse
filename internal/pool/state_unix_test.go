@@ -51,6 +51,7 @@ func TestWriteState_NewFileRespectsUmask(t *testing.T) {
 }
 
 func TestList_CorruptRecoveryFailsClosedWhenSlotUnreadable(t *testing.T) {
+	skipWithoutPOSIXPermissions(t)
 	poolDir := t.TempDir()
 	wtPath := makeFakeWorktree(t, poolDir, "1", "myrepo")
 	slotDir := filepath.Dir(wtPath)
