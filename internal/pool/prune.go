@@ -774,13 +774,15 @@ func newPruneSkipped(name, path, category, reason, detail string) PruneSkipped {
 }
 
 func backingRepositoryMissing(worktreePath string) (bool, string) {
-	gitDir, gitOK, gitDetail := linkedWorktreeGitDir(worktreePath)
-	if gitOK {
-		return pointerTargetMissing(gitDir, "gitdir")
-	}
+	// The jj pointer answers first: a colocated jj workspace also has a .git
+	// file, and losing that registration does not mean the store is gone.
 	storePath, jjOK, jjDetail := jjWorkspaceStorePointer(worktreePath)
 	if jjOK {
 		return pointerTargetMissing(storePath, "jj store")
+	}
+	gitDir, gitOK, gitDetail := linkedWorktreeGitDir(worktreePath)
+	if gitOK {
+		return pointerTargetMissing(gitDir, "gitdir")
 	}
 	// When neither route yields a pointer, report the diagnostic for the
 	// marker the worktree actually carries: a jj slot with a corrupt .jj/repo

@@ -306,6 +306,11 @@ func TestAcquireIsFlavorAware(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(jjSlot, ".jj")); err != nil {
 		t.Fatalf("expected a jj workspace on day 2: %v", err)
 	}
+	// This test keeps jj's default git.colocate=true, under which jj 0.46 and
+	// later would give the new workspace a .git of its own.
+	if _, err := os.Lstat(filepath.Join(jjSlot, ".git")); !os.IsNotExist(err) {
+		t.Fatalf("a pooled jj workspace must not be colocated, stat err: %v", err)
+	}
 
 	// The old git slot is intact and visible: status names its flavor.
 	if _, err := os.Stat(filepath.Join(gitSlot, ".git")); err != nil {
@@ -317,6 +322,66 @@ func TestAcquireIsFlavorAware(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"flavor":"git"`) || !strings.Contains(stdout, `"flavor":"jj"`) {
 		t.Fatalf("status --json must name both flavors, got: %s", stdout)
+	}
+}
+
+// TestColocatedJJSlotLifecycle covers a pooled workspace that holds both .jj
+// and .git: status, return, reuse, prune and destroy all treat it as jj.
+func TestColocatedJJSlotLifecycle(t *testing.T) {
+	requireJJ(t)
+	repoDir, homeDir := setupJJTestRepo(t)
+
+	get := func() string {
+		t.Helper()
+		stdout, stderr, exitCode := runTreehouse(t, repoDir, homeDir, nil, "get", "--lease")
+		if exitCode != 0 {
+			t.Fatalf("get --lease: exit %d: %s", exitCode, stderr)
+		}
+		return strings.TrimSpace(stdout)
+	}
+	slot := get()
+	enable := exec.Command("jj", "git", "colocation", "enable")
+	enable.Dir = slot
+	if out, err := enable.CombinedOutput(); err != nil {
+		t.Skipf("this jj cannot colocate a secondary workspace: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(slot, ".git")); err != nil {
+		t.Fatalf("expected a colocated slot: %v", err)
+	}
+
+	stdout, stderr, exitCode := runTreehouse(t, repoDir, homeDir, nil, "status", "--json")
+	if exitCode != 0 || !strings.Contains(stdout, `"flavor":"jj"`) {
+		t.Fatalf("status --json must name the slot jj (exit %d): %s%s", exitCode, stdout, stderr)
+	}
+	if _, stderr, exitCode = runTreehouse(t, repoDir, homeDir, nil, "return", slot); exitCode != 0 {
+		t.Fatalf("return: exit %d: %s", exitCode, stderr)
+	}
+	if again := get(); again != slot {
+		t.Fatalf("the returned slot was not reused: got %s, want %s", again, slot)
+	}
+	if _, stderr, exitCode = runTreehouse(t, repoDir, homeDir, nil, "return", slot); exitCode != 0 {
+		t.Fatalf("second return: exit %d: %s", exitCode, stderr)
+	}
+
+	// git sees nothing in an empty change with a description; jj calls it work.
+	jjCmd(t, slot, "describe", "-m", "a note")
+	runTreehouse(t, repoDir, homeDir, nil, "prune", "--yes")
+	runTreehouse(t, repoDir, homeDir, nil, "destroy", slot, "--yes")
+	if _, err := os.Stat(slot); err != nil {
+		t.Fatalf("prune or destroy removed a described change without its flag: %v", err)
+	}
+
+	if _, stderr, exitCode = runTreehouse(t, repoDir, homeDir, nil, "destroy", slot, "--yes", "--include-unlanded"); exitCode != 0 {
+		t.Fatalf("destroy --include-unlanded: exit %d: %s", exitCode, stderr)
+	}
+	if _, err := os.Stat(slot); !os.IsNotExist(err) {
+		t.Fatalf("expected the slot gone from disk, stat err: %v", err)
+	}
+	if workspaces := jjCmd(t, repoDir, "workspace", "list"); strings.Contains(workspaces, "th-") {
+		t.Fatalf("destroy left the jj workspace registered:\n%s", workspaces)
+	}
+	if out, err := exec.Command("git", "-C", repoDir, "worktree", "list", "--porcelain").Output(); err != nil || strings.Contains(string(out), slot) {
+		t.Fatalf("destroy left the git worktree registered (err %v):\n%s", err, out)
 	}
 }
 

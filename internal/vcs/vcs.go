@@ -11,13 +11,13 @@
 // shell-wide TREEHOUSE_VCS=jj never breaks plain git repositories. Colocated
 // repositories (both .jj and .git) stay on git worktrees without the opt-in,
 // and a .jj-only repository without the opt-in simply keeps git's error
-// behavior. Pooled jj workspaces are .jj-only trees that cannot carry
+// behavior. Pooled jj workspaces cannot carry
 // an untracked config file, so they inherit the opt-in from their main
 // repository root, located by reading the .jj/repo pointer — file
 // inspection only; the decision still comes from explicit configuration.
 //
 // Operations on an existing worktree dispatch on the slot's own marker (a
-// .git entry or a .jj directory; see backendForWorktree), so the configured
+// .git entry or a .jj directory; see WorktreeBackendNameChecked), so the configured
 // backend never answers for a slot of the other flavor. Worktree creation
 // and paths without a marker still follow the configured backend.
 package vcs
@@ -139,7 +139,7 @@ func backendFor(path string) Backend {
 		dir = abs
 	}
 
-	root, hasJJ, hasGit := findMarkerRoot(dir)
+	root, hasJJ := findMarkerRoot(dir)
 	if root == "" {
 		return gitBackend
 	}
@@ -152,7 +152,7 @@ func backendFor(path string) Backend {
 		}
 		return gitBackend
 	}
-	if hasJJ && !hasGit {
+	if hasJJ {
 		// A workspace's own tree holds no untracked config; the opt-in, if
 		// any, lives at the main repository root the .jj/repo pointer names.
 		if mainRoot, err := jjvcs.MainRootFromWorkspaceRoot(root); err == nil && mainRoot != root {
@@ -165,22 +165,21 @@ func backendFor(path string) Backend {
 }
 
 // findMarkerRoot walks up from dir and stops at the first level holding a VCS
-// marker, reporting which markers exist there so the caller can tell a
-// colocated repository (.jj and .git together) from a jj-only one.
-func findMarkerRoot(dir string) (root string, hasJJ, hasGit bool) {
+// marker, reporting whether a .jj directory is among them.
+func findMarkerRoot(dir string) (root string, hasJJ bool) {
 	for {
 		if info, err := os.Stat(filepath.Join(dir, ".jj")); err == nil && info.IsDir() {
 			hasJJ = true
 		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			hasGit = true
+		if hasJJ {
+			return dir, true
 		}
-		if hasJJ || hasGit {
-			return dir, hasJJ, hasGit
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir, false
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", false, false
+			return "", false
 		}
 		dir = parent
 	}
@@ -467,11 +466,9 @@ func RemoveCleanWorktree(repoRoot, path string) error {
 	return backendForRemoval(repoRoot, path).RemoveCleanWorktree(repoRoot, path)
 }
 
-// slotMarkerBackend reports the backend a worktree's own marker names: a
-// .git entry means a git worktree, a .jj directory means a jj workspace.
-// Pool slots hold exactly one of the two (jj workspaces are never
-// colocated), so the marker identifies what the slot actually is regardless
-// of the repository's configured backend.
+// slotMarkerBackend reports the backend a worktree's own marker names, which
+// identifies what the slot actually is regardless of the repository's
+// configured backend.
 func slotMarkerBackend(path string) Backend {
 	name, _ := WorktreeBackendNameChecked(path)
 	switch name {
@@ -486,12 +483,21 @@ func slotMarkerBackend(path string) Backend {
 // WorktreeBackendNameChecked distinguishes a missing marker from one that
 // cannot be trusted. Linked Git worktrees must pass registration validation
 // before callers use the backend to read or modify the slot.
+//
+// A slot can hold both markers: jj 0.46 and later can colocate a secondary
+// workspace by giving it a Git worktree. Only jj writes a .jj/repo pointer
+// file, so that file names a jj workspace whatever .git sits beside it. The
+// .git registration is still validated first, because jj moves the HEAD of
+// whichever registration it names.
 func WorktreeBackendNameChecked(path string) (string, error) {
 	if present, err := markerPresent(filepath.Join(path, ".git")); err != nil {
 		return "", err
 	} else if present {
 		if err := gitvcs.ValidateWorktreeRegistration(path); err != nil {
 			return "", fmt.Errorf("resolving .git marker in %s: %w", path, err)
+		}
+		if jjvcs.IsSecondaryWorkspace(path) {
+			return "jj", nil
 		}
 		return "git", nil
 	}

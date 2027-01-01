@@ -738,7 +738,7 @@ Old-flavor slots stay in the pool untouched — `treehouse status` marks them an
 
 jj-backend notes:
 
-- Pooled worktrees are jj workspaces and are not colocated: they contain `.jj` but no `.git`, so run jj commands (not git) inside them.
+- Pooled worktrees are jj workspaces and are created without colocation, whatever `git.colocate` says: they contain `.jj` but no `.git`, so run jj commands (not git) inside them. A pooled workspace that does have a `.git` beside `.jj` (from `jj git colocation enable`, or made by an older treehouse with jj 0.46 or later) is still handled as a jj workspace.
 - A worktree is considered dirty when its working-copy commit `@` is non-empty or has a description.
 - Resets abandon only the working-copy commit and are recoverable with `jj op restore`.
 - Merge detection uses ancestry; squash-merged work is treated as unmerged, so lifecycle commands err on the side of keeping it.

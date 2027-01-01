@@ -3950,6 +3950,37 @@ func TestBackingRepositoryMissingJJ(t *testing.T) {
 	}
 }
 
+// TestBackingRepositoryMissingColocatedJJ covers a jj workspace that also has a
+// .git file: only a missing jj store makes it an orphan.
+func TestBackingRepositoryMissingColocatedJJ(t *testing.T) {
+	base := t.TempDir()
+	store := filepath.Join(base, "repo", ".jj", "repo")
+	slot := filepath.Join(base, "slot")
+	for _, dir := range []string{store, filepath.Join(slot, ".jj")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, contents := range map[string]string{
+		filepath.Join(slot, ".jj", "repo"): store,
+		filepath.Join(slot, ".git"):        "gitdir: " + filepath.Join(base, "gone") + "\n",
+	} {
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if missing, detail := backingRepositoryMissing(slot); missing {
+		t.Fatalf("the jj store exists; expected not orphaned, got %q", detail)
+	}
+	if err := os.RemoveAll(filepath.Join(base, "repo")); err != nil {
+		t.Fatal(err)
+	}
+	if missing, detail := backingRepositoryMissing(slot); !missing || !strings.Contains(detail, "jj store") {
+		t.Fatalf("the jj store is gone; expected an orphan naming it, got %v %q", missing, detail)
+	}
+}
+
 // TestAcquire_SkipsMarkerlessSlot pins the fail-closed contract for damaged
 // slots: a pool entry whose .git/.jj marker is gone must never be admitted to
 // reuse. Dispatching on a markerless path falls back to the configured
