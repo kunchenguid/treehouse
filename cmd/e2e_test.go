@@ -3097,3 +3097,25 @@ func decodeStatusProcesses(t *testing.T, raw json.RawMessage) []statusJSONProces
 	}
 	return procs
 }
+
+func TestEnterFromPooledWorktreeFindsSiblingSlot(t *testing.T) {
+	repoDir, homeDir := setupTestRepo(t)
+	env := []string{"TREEHOUSE_UNIQUE_LEAF=1"}
+
+	var paths []string
+	for i := 0; i < 2; i++ {
+		out, errOut, code := runTreehouse(t, repoDir, homeDir, env, "get", "--lease")
+		if code != 0 {
+			t.Fatalf("get --lease failed (code %d): %s", code, errOut)
+		}
+		paths = append(paths, strings.TrimSpace(out))
+	}
+
+	out, errOut, code := runTreehouseFromDir(t, repoDir, paths[0], homeDir, env, "enter", "--print-path", "2")
+	if code != 0 {
+		t.Fatalf("enter from pooled worktree failed (code %d): %s", code, errOut)
+	}
+	if got := strings.TrimSpace(out); got != paths[1] {
+		t.Errorf("enter --print-path 2 = %q, want %q", got, paths[1])
+	}
+}

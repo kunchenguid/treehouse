@@ -42,7 +42,7 @@ func init() {
 func enterRunE(cmd *cobra.Command, args []string) error {
 	name := args[0]
 
-	repoRoot, err := vcs.FindRepoRoot()
+	repoRoot, err := vcs.FindMainRepoRoot()
 	if err != nil {
 		return fmt.Errorf("not in a git or jj repository: %w", err)
 	}
