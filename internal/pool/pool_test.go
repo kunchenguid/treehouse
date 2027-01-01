@@ -3979,6 +3979,21 @@ func TestBackingRepositoryMissingColocatedJJ(t *testing.T) {
 	if missing, detail := backingRepositoryMissing(slot); !missing || !strings.Contains(detail, "jj store") {
 		t.Fatalf("the jj store is gone; expected an orphan naming it, got %v %q", missing, detail)
 	}
+
+	// A .git naming a live registration, or nothing readable, keeps the slot
+	// from being an orphan, so the marker check still refuses its removal.
+	other := filepath.Join(base, "main", ".git", "worktrees", "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, contents := range []string{"gitdir: " + other + "\n", "not a pointer\n"} {
+		if err := os.WriteFile(filepath.Join(slot, ".git"), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if missing, detail := backingRepositoryMissing(slot); missing {
+			t.Fatalf(".git holds %q; expected not orphaned, got %q", contents, detail)
+		}
+	}
 }
 
 // TestAcquire_SkipsMarkerlessSlot pins the fail-closed contract for damaged

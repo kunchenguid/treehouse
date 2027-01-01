@@ -365,8 +365,14 @@ func TestColocatedJJSlotLifecycle(t *testing.T) {
 
 	// git sees nothing in an empty change with a description; jj calls it work.
 	jjCmd(t, slot, "describe", "-m", "a note")
-	runTreehouse(t, repoDir, homeDir, nil, "prune", "--yes")
-	runTreehouse(t, repoDir, homeDir, nil, "destroy", slot, "--yes")
+	stdout, stderr, exitCode = runTreehouse(t, repoDir, homeDir, nil, "prune", "--yes", "--verbose")
+	if exitCode != 0 || !strings.Contains(stdout+stderr, "uncommitted") {
+		t.Fatalf("prune must skip the slot as uncommitted (exit %d): %s%s", exitCode, stdout, stderr)
+	}
+	stdout, stderr, exitCode = runTreehouse(t, repoDir, homeDir, nil, "destroy", slot, "--yes")
+	if exitCode == 0 || !strings.Contains(stdout+stderr, "[dirty]") {
+		t.Fatalf("destroy must refuse the slot as dirty (exit %d): %s%s", exitCode, stdout, stderr)
+	}
 	if _, err := os.Stat(slot); err != nil {
 		t.Fatalf("prune or destroy removed a described change without its flag: %v", err)
 	}

@@ -777,10 +777,26 @@ func backingRepositoryMissing(worktreePath string) (bool, string) {
 	// The jj pointer answers first: a colocated jj workspace also has a .git
 	// file, and losing that registration does not mean the store is gone.
 	storePath, jjOK, jjDetail := jjWorkspaceStorePointer(worktreePath)
-	if jjOK {
-		return pointerTargetMissing(storePath, "jj store")
-	}
 	gitDir, gitOK, gitDetail := linkedWorktreeGitDir(worktreePath)
+	if jjOK {
+		missing, detail := pointerTargetMissing(storePath, "jj store")
+		if !missing {
+			return false, detail
+		}
+		// An orphan is removed without checking its marker, so any .git that
+		// is not itself proven missing its repository blocks that verdict: it
+		// may name another slot's registration.
+		if _, err := os.Lstat(filepath.Join(worktreePath, ".git")); os.IsNotExist(err) {
+			return true, detail
+		}
+		if !gitOK {
+			return false, gitDetail
+		}
+		if gitMissing, gitDetail := pointerTargetMissing(gitDir, "gitdir"); !gitMissing {
+			return false, gitDetail
+		}
+		return true, detail
+	}
 	if gitOK {
 		return pointerTargetMissing(gitDir, "gitdir")
 	}
