@@ -13,8 +13,8 @@
 //
 // Known, documented constraints:
 //
-//   - Secondary jj workspaces are not colocated: pooled worktrees contain
-//     .jj but no .git, so only jj commands work inside them.
+//   - Pooled worktrees are created without colocation: they contain .jj but
+//     no .git, so only jj commands work inside them.
 //   - AddWorktree self-heals a stale same-path registration by forgetting
 //     its name first. Workspace names are a 128-bit digest of the absolute
 //     path, so distinct paths never share a name and the forget can never
@@ -97,6 +97,14 @@ func MainRootFromWorkspaceRoot(wsRoot string) (string, error) {
 	// canonicalization existed still resolve to the same pool identity as
 	// `jj workspace root`.
 	return canonicalize(filepath.Clean(filepath.Join(storePath, "..", ".."))), nil
+}
+
+// IsSecondaryWorkspace reports whether path is the root of a jj workspace
+// whose store lives in another directory. Its .jj/repo is a pointer file; a
+// main workspace has the store directory there.
+func IsSecondaryWorkspace(path string) bool {
+	info, err := os.Stat(filepath.Join(path, ".jj", "repo"))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // GetDefaultBranch returns the default bookmark name, preferring remote
@@ -182,7 +190,10 @@ func (b *Backend) AddWorktree(repoRoot, path, branch string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := runJJ(repoRoot, "workspace", "add", "--name", name, "--revision", ref, absPath); err != nil {
+	// jj 0.46 and later colocate a workspace added from a colocated one by
+	// default. Earlier versions have no --no-colocate flag, but every version
+	// accepts the setting.
+	if _, err := runJJ(repoRoot, "--config", "git.colocate=false", "workspace", "add", "--name", name, "--revision", ref, absPath); err != nil {
 		return err
 	}
 	return makeRepoPointerAbsolute(absPath)
