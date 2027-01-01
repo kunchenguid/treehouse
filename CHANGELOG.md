@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.2.0](https://github.com/kunchenguid/treehouse/compare/v3.1.8...v3.2.0) (2027-01-01)
+
+
+### Features
+
+* **get:** add opt-in `hooks.fail_on_error` for failing post_create hooks ([#239](https://github.com/kunchenguid/treehouse/issues/239)) ([25c2e1e](https://github.com/kunchenguid/treehouse/commit/25c2e1e282f37a8b01273eff1c9e4f01915fe2dd))
+* **get:** recover an interrupted lease with an opt-in request ID ([#243](https://github.com/kunchenguid/treehouse/issues/243)) ([04eeefe](https://github.com/kunchenguid/treehouse/commit/04eeefe1fab242a28525c624e2c92fadc990956d))
+* **pool:** add return --if-clean ([#217](https://github.com/kunchenguid/treehouse/issues/217)) ([38fcb38](https://github.com/kunchenguid/treehouse/commit/38fcb38fe361ae603290ada55f70379e595e5393))
+* **status:** show pool size against max_trees and its config source ([#226](https://github.com/kunchenguid/treehouse/issues/226)) ([d4ca0bd](https://github.com/kunchenguid/treehouse/commit/d4ca0bd1dbd1d1c83c99694cfd91c0b6175ca9d8))
+
+
+### Bug Fixes
+
+* build with a supported Go toolchain ([#245](https://github.com/kunchenguid/treehouse/issues/245)) ([828627e](https://github.com/kunchenguid/treehouse/commit/828627e096e9d6ab6723ec110f0bd0a536aa2e4e))
+* **pool:** merge state entries that record one worktree under two paths ([#215](https://github.com/kunchenguid/treehouse/issues/215)) ([bd3cc28](https://github.com/kunchenguid/treehouse/commit/bd3cc280decabfdadcc5a092aa8f640261e22eb3))
+* **pool:** preserve worktree identity across symlinked pool paths ([#208](https://github.com/kunchenguid/treehouse/issues/208)) ([a28452a](https://github.com/kunchenguid/treehouse/commit/a28452ae156652cb2d923d05116da1c81c530955))
+* **process:** match worktree cwds that differ only in letter case ([#237](https://github.com/kunchenguid/treehouse/issues/237)) ([7dff707](https://github.com/kunchenguid/treehouse/commit/7dff7074ece0e826b21d4079cc130f677a33017e))
+* **process:** skip symlink resolution of scanned process cwds on Linux ([#238](https://github.com/kunchenguid/treehouse/issues/238)) ([71e52c7](https://github.com/kunchenguid/treehouse/commit/71e52c76577349b6840350519d70ce30dee5f42d))
+* **prune:** skip slots whose removal would fail partway ([#227](https://github.com/kunchenguid/treehouse/issues/227)) ([eded292](https://github.com/kunchenguid/treehouse/commit/eded292257cdebbf2f26a7ff6a45526277d38653))
+* **updater:** keep update-check cache fresh when install is up to date ([#213](https://github.com/kunchenguid/treehouse/issues/213)) ([2b17bbf](https://github.com/kunchenguid/treehouse/commit/2b17bbfe06826e4234bcdf0fd6ff6856ec81ecae))
+* **vcs:** recognize jj workspaces made by jj 0.46 and later ([1a9d9e2](https://github.com/kunchenguid/treehouse/commit/1a9d9e246845f0b559052f1f378864eda3346606))
+* **vcs:** refresh an existing ignored include file when seeding a reused slot ([#235](https://github.com/kunchenguid/treehouse/issues/235)) ([52b5983](https://github.com/kunchenguid/treehouse/commit/52b59836614067bd9d9f4efdfc9010c0d24508f1)), closes [#210](https://github.com/kunchenguid/treehouse/issues/210)
+
 ## [3.1.8](https://github.com/kunchenguid/treehouse/compare/v3.1.7...v3.1.8) (2026-10-30)
 
 
